@@ -31,7 +31,10 @@ function wrap(fn) {
     } catch (err) {
       const status = err.statusCode || (err.message && /tidak valid|dilarang|tidak boleh kosong|tidak dikenal/i.test(err.message) ? 400 : 500)
       if (status >= 500) console.error(`API v1 ${req.method} ${req.originalUrl} error:`, err)
-      if (!res.headersSent) res.status(status).json({ error: err.message })
+      const message = status >= 500 && process.env.NODE_ENV === 'production'
+        ? 'Terjadi kesalahan internal server.'
+        : err.message
+      if (!res.headersSent) res.status(status).json({ error: message })
     }
   }
 }

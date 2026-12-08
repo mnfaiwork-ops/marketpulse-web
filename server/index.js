@@ -8,6 +8,7 @@ const multer = require('multer')
 const { initDb } = require('./db/init')
 const { ops } = require('./ops')
 const {
+  SESSION_COOKIE,
   isAllowed,
   resolveRequestUser,
   setSessionCookie,
@@ -21,7 +22,7 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true })
 
 const upload = multer({
   dest: UPLOAD_DIR,
-  limits: { fileSize: 150 * 1024 * 1024 },
+  limits: { fileSize: 150 * 1024 * 1024, files: 1 },
 })
 
 const EXPORT_CHANNELS = new Set([
@@ -44,10 +45,85 @@ const UPLOAD_CHANNELS = new Set([
   'retention:importMpRetention',
 ])
 
+const ALLOWED_UPLOAD_EXTS = {
+  'import:parsePreview': new Set(['.xlsx', '.xls', '.csv']),
+  'import:parseAndInsert': new Set(['.xlsx', '.xls', '.csv']),
+  'columnMapping:test': new Set(['.xlsx', '.xls', '.csv']),
+  'retention:importMpRetention': new Set(['.db', '.sqlite', '.sqlite3']),
+}
+
+function createRateLimiter({ windowMs, max }) {
+  const hits = new Map()
+  return {
+    isBlocked(key) {
+      const now = Date.now()
+      const list = (hits.get(key) || []).filter(ts => now - ts < windowMs)
+      if (list.length === 0) hits.delete(key)
+      else hits.set(key, list)
+      return list.length >= max
+    },
+    recordFailure(key) {
+      const now = Date.now()
+      const list = (hits.get(key) || []).filter(ts => now - ts < windowMs)
+      list.push(now)
+      hits.set(key, list)
+    },
+    reset(key) {
+      hits.delete(key)
+    },
+  }
+}
+
+function clientIp(req) {
+  return req.ip || req.socket?.remoteAddress || 'unknown'
+}
+
+function safeServerError(err) {
+  return process.env.NODE_ENV === 'production'
+    ? 'Terjadi kesalahan internal server.'
+    : (err?.message || 'Internal server error')
+}
+
 function createApp() {
   const app = express()
+  app.disable('x-powered-by')
+  if (process.env.TRUST_PROXY) {
+    app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1)
+  }
+
+  const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 15 })
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('X-Frame-Options', 'DENY')
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if (req.path.startsWith('/api/') || req.path === '/mcp') {
+      res.setHeader('Cache-Control', 'no-store')
+    }
+    next()
+  })
+
   app.use(cookieParser())
   app.use(express.json({ limit: '20mb' }))
+
+  // CSRF Origin check for cookie-authenticated state-changing requests.
+  app.use((req, res, next) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next()
+    const hasBearerOrApiKey = Boolean(req.headers.authorization || req.headers['x-api-key'])
+    if (hasBearerOrApiKey || !req.cookies?.[SESSION_COOKIE]) return next()
+    const origin = req.headers.origin
+    if (!origin) return next()
+    try {
+      const originHost = new URL(origin).host
+      if (originHost !== req.headers.host) {
+        return res.status(403).json({ error: 'Cross-origin request ditolak.' })
+      }
+    } catch {
+      return res.status(403).json({ error: 'Origin header tidak valid.' })
+    }
+    return next()
+  })
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }))
 
@@ -55,7 +131,7 @@ function createApp() {
   app.use('/api/v1', createApiV1Router())
   mountMcpEndpoint(app)
 
-  // File upload endpoints: receive multipart file, run op, remove temp file.
+  // File upload endpoints: receive multipart file, validate extension, run op, remove temp file.
   app.post('/api/upload/:channel', upload.single('file'), async (req, res) => {
     const channel = decodeURIComponent(req.params.channel)
     const tmpFile = req.file?.path
@@ -68,6 +144,12 @@ function createApp() {
       }
       if (!tmpFile) return res.status(400).json({ error: 'File belum dipilih.' })
 
+      const ext = path.extname(req.file.originalname || '').toLowerCase()
+      const allowedExts = ALLOWED_UPLOAD_EXTS[channel]
+      if (allowedExts && !allowedExts.has(ext)) {
+        return res.status(400).json({ error: `Ekstensi file tidak didukung: ${ext || '(kosong)'}.` })
+      }
+
       const args = req.body?.args ? JSON.parse(req.body.args) : []
       let result
       if (channel === 'columnMapping:test') {
@@ -78,13 +160,13 @@ function createApp() {
       return res.json(result)
     } catch (e) {
       console.error(`Upload ${channel} error:`, e)
-      return res.status(500).json({ error: e.message })
+      return res.status(500).json({ error: safeServerError(e) })
     } finally {
       if (tmpFile) { try { fs.unlinkSync(tmpFile) } catch {} }
     }
   })
 
-  // Export endpoints: generate XLSX or PDF into temp file and stream download.
+  // Export endpoints: generate XLSX or PDF into server-controlled temp file and stream download.
   app.post('/api/export/:channel', async (req, res) => {
     const channel = decodeURIComponent(req.params.channel)
     const isPdf = channel === 'report:generatePdf'
@@ -112,14 +194,19 @@ function createApp() {
     } catch (e) {
       try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath) } catch {}
       console.error(`Export ${channel} error:`, e)
-      return res.status(500).json({ error: e.message })
+      return res.status(500).json({ error: safeServerError(e) })
     }
   })
 
-  // Generic JSON RPC channel handler.
+  // Generic JSON RPC channel handler. Upload/export channels are blocked here so
+  // callers cannot supply arbitrary server filesystem paths.
   app.post('/api/:channel', async (req, res) => {
     const channel = decodeURIComponent(req.params.channel)
     try {
+      if (UPLOAD_CHANNELS.has(channel) || EXPORT_CHANNELS.has(channel)) {
+        return res.status(400).json({ error: 'Gunakan endpoint /api/upload atau /api/export untuk channel ini.' })
+      }
+
       const user = await resolveRequestUser(req)
       const check = isAllowed(user, channel)
       if (!check.ok) return res.status(check.status).json({ error: check.error })
@@ -128,21 +215,34 @@ function createApp() {
       if (!fn) return res.status(404).json({ error: `Unknown channel: ${channel}` })
 
       const args = Array.isArray(req.body?.args) ? req.body.args : []
+      if (channel === 'auth:login') {
+        const key = `${clientIp(req)}:${String(args[0] || '').toLowerCase()}`
+        if (loginLimiter.isBlocked(key)) {
+          return res.status(429).json({ ok: false, error: 'Terlalu banyak percobaan login. Coba lagi dalam 15 menit.' })
+        }
+        const result = await fn(...args)
+        if (result?.ok && result.rememberToken) {
+          loginLimiter.reset(key)
+          setSessionCookie(res, result.rememberToken, Boolean(args[2]))
+        } else {
+          loginLimiter.recordFailure(key)
+        }
+        return res.json(result)
+      }
+
       if (channel === 'auth:resume' && !args[0] && req.cookies?.mp_session) {
         args[0] = req.cookies.mp_session
       }
       const result = await fn(...args)
 
-      if (channel === 'auth:login' && result?.ok && result.rememberToken) {
-        setSessionCookie(res, result.rememberToken, Boolean(args[2]))
-      } else if (channel === 'auth:forget') {
+      if (channel === 'auth:forget') {
         clearSessionCookie(res)
       }
 
       return res.json(result === undefined ? null : result)
     } catch (e) {
       console.error(`Channel ${channel} error:`, e)
-      return res.status(500).json({ error: e.message })
+      return res.status(500).json({ error: safeServerError(e) })
     }
   })
 

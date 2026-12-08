@@ -3,17 +3,21 @@ const crypto = require('crypto')
 const { query, queryOne, queryRows } = require('./pool')
 
 const SAFE_COLS = 'id, name, username, role, created_at'
+const VALID_ROLES = new Set(['Admin', 'Staff', 'Purchasing'])
 const REMEMBER_DAYS = 30
 const SESSION_DAYS = 1
 
 const sha256 = token => crypto.createHash('sha256').update(String(token)).digest('hex')
 
 async function login(username, password, remember = false) {
-  const user = await queryOne('SELECT * FROM users WHERE username = $1', [username])
-  if (!user) return { ok: false, error: 'Username tidak ditemukan' }
-
-  const match = bcrypt.compareSync(password, user.password_hash)
-  if (!match) return { ok: false, error: 'Password salah' }
+  const cleanUser = String(username || '').trim()
+  if (!cleanUser || typeof password !== 'string' || !password) {
+    return { ok: false, error: 'Username atau password salah' }
+  }
+  const user = await queryOne('SELECT * FROM users WHERE username = $1', [cleanUser])
+  if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    return { ok: false, error: 'Username atau password salah' }
+  }
 
   const { password_hash: _, ...safe } = user
   const days = remember ? REMEMBER_DAYS : SESSION_DAYS
@@ -47,8 +51,16 @@ async function list() {
   return queryRows(`SELECT ${SAFE_COLS} FROM users ORDER BY created_at ASC`)
 }
 
-async function create(data) {
-  const { name, username, password, role } = data
+async function create(data = {}) {
+  const name = String(data.name || '').trim()
+  const username = String(data.username || '').trim()
+  const password = String(data.password || '')
+  const role = String(data.role || '').trim()
+
+  if (!name || !username) return { error: 'Nama dan username wajib diisi' }
+  if (password.length < 6) return { error: 'Password minimal 6 karakter' }
+  if (!VALID_ROLES.has(role)) return { error: 'Role tidak valid (gunakan Admin, Staff, atau Purchasing)' }
+
   const exists = await queryOne('SELECT id FROM users WHERE username = $1', [username])
   if (exists) return { error: `Username '${username}' sudah dipakai` }
 
@@ -61,10 +73,18 @@ async function create(data) {
   )
 }
 
-async function update(id, data) {
-  const { name, role, password } = data
-  if (password) {
-    const hash = bcrypt.hashSync(password, 10)
+async function update(id, data = {}) {
+  const existing = await queryOne(`SELECT ${SAFE_COLS} FROM users WHERE id = $1`, [id])
+  if (!existing) return { error: 'User tidak ditemukan' }
+
+  const name = data.name !== undefined ? String(data.name).trim() : existing.name
+  const role = data.role !== undefined ? String(data.role).trim() : existing.role
+  if (!name) return { error: 'Nama wajib diisi' }
+  if (!VALID_ROLES.has(role)) return { error: 'Role tidak valid (gunakan Admin, Staff, atau Purchasing)' }
+
+  if (data.password) {
+    if (String(data.password).length < 6) return { error: 'Password minimal 6 karakter' }
+    const hash = bcrypt.hashSync(String(data.password), 10)
     await query('UPDATE users SET name = $1, role = $2, password_hash = $3 WHERE id = $4', [name, role, hash, id])
     await query('DELETE FROM remember_tokens WHERE user_id = $1', [id])
   } else {
@@ -74,6 +94,12 @@ async function update(id, data) {
 }
 
 async function remove(id) {
+  const target = await queryOne('SELECT id, role FROM users WHERE id = $1', [id])
+  if (!target) return { error: 'User tidak ditemukan' }
+  if (target.role === 'Admin') {
+    const admins = await queryOne("SELECT COUNT(*) AS c FROM users WHERE role = 'Admin'")
+    if (admins.c <= 1) return { error: 'Tidak bisa menghapus akun Admin terakhir' }
+  }
   await query('DELETE FROM remember_tokens WHERE user_id = $1', [id])
   await query('DELETE FROM users WHERE id = $1', [id])
   return { ok: true }

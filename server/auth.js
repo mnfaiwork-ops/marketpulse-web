@@ -27,6 +27,17 @@ const ADMIN_ONLY_CHANNELS = new Set([
   'apiKeys:list',
   'apiKeys:create',
   'apiKeys:revoke',
+  'columnMapping:update',
+  'columnMapping:reset',
+  'retention:importMpRetention',
+  'kpi:addTarget',
+  'kpi:applyTemplate',
+  'report:saveMarketplaceTarget',
+  'report:saveMarketplaceWeeks',
+  'report:toggleMarketplaceWeek',
+  'report:saveVoucherTarget',
+  'redemption:saveSettings',
+  'csData:setMachineLabel',
 ])
 
 function isAllowed(user, channel) {

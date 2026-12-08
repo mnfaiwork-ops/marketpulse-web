@@ -1,7 +1,11 @@
 const { getRoPool } = require('./pool')
 
-const BLOCKED_TABLES = ['users', 'remember_tokens', 'api_keys']
+const BLOCKED_TABLES = [
+  'users', 'remember_tokens', 'api_keys',
+  'pg_shadow', 'pg_authid', 'pg_roles', 'pg_user', 'pg_settings', 'pg_hba_file_rules', 'pg_file_settings',
+]
 const BLOCKED_KEYWORDS = /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|copy|call|do|execute|prepare|deallocate|vacuum|analyze|reindex|cluster|lock|set|reset|discard|listen|notify|load)\b/i
+const BLOCKED_FUNCTIONS = /\b(pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|lo_import|lo_export|lo_get|lo_put|dblink|dblink_connect|pg_sleep|set_config|pg_terminate_backend|pg_cancel_backend|pg_reload_conf)\b/i
 const BLOCKED_TABLE_RE = new RegExp(`\\b(${BLOCKED_TABLES.join('|')})\\b`, 'i')
 
 const MAX_ROWS_CAP = 1000
@@ -34,8 +38,11 @@ function validateReadonlySql(rawSql) {
   if (BLOCKED_KEYWORDS.test(cleaned)) {
     throw badRequest('Query mengandung keyword non-read-only yang dilarang.')
   }
+  if (BLOCKED_FUNCTIONS.test(cleaned)) {
+    throw badRequest('Fungsi sistem PostgreSQL tersebut tidak diizinkan pada query read-only.')
+  }
   if (BLOCKED_TABLE_RE.test(cleaned)) {
-    throw badRequest('Akses ke tabel autentikasi (users, remember_tokens, api_keys) dilarang.')
+    throw badRequest('Akses ke tabel autentikasi/sistem PostgreSQL dilarang.')
   }
   return sql
 }

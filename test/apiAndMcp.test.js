@@ -214,4 +214,53 @@ describe('MarketPulse REST API v1 & MCP Server', () => {
       await adm.client.close()
     }
   })
+
+  test('Security hardening: blocks RPC file-path bypass, dangerous PG functions, sets headers, validates users', async () => {
+    // Upload & export channels cannot be invoked directly via /api/:channel
+    const bypassRead = await apiFetch('/api/import:parsePreview', {
+      method: 'POST',
+      body: { args: ['/etc/passwd'] },
+    })
+    assert.equal(bypassRead.status, 400)
+
+    const bypassWrite = await apiFetch('/api/customers:exportXlsx', {
+      method: 'POST',
+      body: { args: [{}, '/tmp/evil.xlsx'] },
+    })
+    assert.equal(bypassWrite.status, 400)
+
+    // Security headers present & x-powered-by absent
+    const headerRes = await fetch(`${baseUrl}/api/v1/whoami`, {
+      headers: { Authorization: `Bearer ${readKey}` },
+    })
+    assert.equal(headerRes.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(headerRes.headers.get('x-frame-options'), 'DENY')
+    assert.equal(headerRes.headers.get('cache-control'), 'no-store')
+    assert.equal(headerRes.headers.get('x-powered-by'), null)
+
+    // Dangerous PG functions & system catalogs blocked in query_readonly
+    for (const sql of [
+      "SELECT pg_read_file('/etc/passwd')",
+      'SELECT pg_sleep(1)',
+      'SELECT * FROM pg_roles',
+    ]) {
+      const r = await apiFetch('/api/v1/query', { method: 'POST', key: readKey, body: { sql } })
+      assert.equal(r.status, 400, `Expected 400 for dangerous SQL: ${sql}`)
+    }
+
+    // Invalid user role / short password rejected
+    const badRole = await apiFetch('/api/v1/admin/users', {
+      method: 'POST',
+      key: adminKey,
+      body: { name: 'Bad', username: 'baduser', password: 'password123', role: 'SuperAdmin' },
+    })
+    assert.ok(badRole.json?.error)
+
+    const badPass = await apiFetch('/api/v1/admin/users', {
+      method: 'POST',
+      key: adminKey,
+      body: { name: 'Short', username: 'shortpw', password: '123', role: 'Staff' },
+    })
+    assert.ok(badPass.json?.error)
+  })
 })

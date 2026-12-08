@@ -32,7 +32,9 @@ function buildCustomerWhere(filters) {
 }
 
 async function list(filters = {}) {
-  const { page = 1, pageSize = 50, sortColumn, sortDirection } = filters
+  const { sortColumn, sortDirection } = filters
+  const page = Math.max(1, Number(filters.page) || 1)
+  const pageSize = Math.max(1, Math.min(Number(filters.pageSize) || 50, 500))
   const { where, params } = buildCustomerWhere(filters)
   const sortExpr = CUSTOMER_SORT_MAP[sortColumn]
   const dir = sortDirection === 'desc' ? 'DESC' : 'ASC'
