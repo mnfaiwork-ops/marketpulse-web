@@ -13,6 +13,8 @@ const {
   setSessionCookie,
   clearSessionCookie,
 } = require('./auth')
+const { createApiV1Router } = require('./routes/apiV1')
+const { mountMcpEndpoint } = require('./mcp/server')
 
 const UPLOAD_DIR = path.join(os.tmpdir(), 'marketpulse-web-uploads')
 fs.mkdirSync(UPLOAD_DIR, { recursive: true })
@@ -48,6 +50,10 @@ function createApp() {
   app.use(express.json({ limit: '20mb' }))
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }))
+
+  // REST API v1 and Streamable HTTP MCP server (API Key or session auth).
+  app.use('/api/v1', createApiV1Router())
+  mountMcpEndpoint(app)
 
   // File upload endpoints: receive multipart file, run op, remove temp file.
   app.post('/api/upload/:channel', upload.single('file'), async (req, res) => {

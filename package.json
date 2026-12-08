@@ -12,9 +12,11 @@
     "preview": "vite preview",
     "db:init": "node server/db/init.js",
     "db:migrate-sqlite": "node scripts/migrate-sqlite-to-pg.js",
-    "test": "node --test test/*.test.js"
+    "apikey": "node scripts/manage-api-keys.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
@@ -25,7 +27,8 @@
     "pg": "^8.13.1",
     "pg-copy-streams": "^6.0.6",
     "recharts": "^2.12.7",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@fontsource/inter": "^5.2.8",

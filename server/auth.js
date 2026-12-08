@@ -24,6 +24,9 @@ const ADMIN_ONLY_CHANNELS = new Set([
   'users:create',
   'users:update',
   'users:delete',
+  'apiKeys:list',
+  'apiKeys:create',
+  'apiKeys:revoke',
 ])
 
 function isAllowed(user, channel) {

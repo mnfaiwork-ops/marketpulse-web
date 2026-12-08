@@ -6,6 +6,7 @@ types.setTypeParser(20, val => (val === null ? null : Number(val)))
 types.setTypeParser(1700, val => (val === null ? null : Number(val)))
 
 let _pool = null
+let _roPool = null
 
 function getPool() {
   if (!_pool) {
@@ -18,6 +19,18 @@ function getPool() {
     })
   }
   return _pool
+}
+
+function getRoPool() {
+  if (!process.env.DATABASE_RO_URL) return getPool()
+  if (!_roPool) {
+    _roPool = new Pool({
+      connectionString: process.env.DATABASE_RO_URL,
+      max: Number(process.env.PG_RO_POOL_MAX || 6),
+      idleTimeoutMillis: 30000,
+    })
+  }
+  return _roPool
 }
 
 async function query(sql, params = []) {
@@ -50,10 +63,14 @@ async function withTransaction(fn) {
 }
 
 async function closePool() {
+  if (_roPool) {
+    await _roPool.end()
+    _roPool = null
+  }
   if (_pool) {
     await _pool.end()
     _pool = null
   }
 }
 
-module.exports = { getPool, query, queryRows, queryOne, withTransaction, closePool }
+module.exports = { getPool, getRoPool, query, queryRows, queryOne, withTransaction, closePool }
