@@ -132,7 +132,7 @@ export default function Cltv({ user, navigate, onLogout, onApplyToFollowUp }) {
               {tab === 'Ringkasan' && <Ringkasan trend={trend} summary={summary} recent={recentMature} base={baseMature} />}
               {tab === 'Pola Beli' && <PolaBeli recent={recentMature} />}
               {tab === 'Kualitas Customer' && <Kualitas />}
-              {tab === 'Berpotensi' && <Berpotensi showToast={showToast} user={user} onOpenTodo={seg => { onApplyToFollowUp?.(seg); navigate('followup') }} />}
+              {tab === 'Berpotensi' && <Berpotensi showToast={showToast} user={user} onOpenTodo={seg => { onApplyToFollowUp?.(seg); navigate('followup', { tab: 'followup' }) }} />}
             </>
           )}
         </div>

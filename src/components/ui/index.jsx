@@ -42,6 +42,27 @@ export const MP = {
 
 export const SEGMENT_ORDER = ['Loyal', 'Active', 'Developing', 'New', 'At-risk']
 
+// ── Brand Logo ───────────────────────────────────────────────────────────────
+export function BrandLogo({ size = 28, style }) {
+  return (
+    <img
+      src="/logo.png"
+      alt="MarketPulse"
+      width={size}
+      height={size}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.24),
+        objectFit: 'cover',
+        display: 'block',
+        flexShrink: 0,
+        ...style,
+      }}
+    />
+  )
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 export function idr(n) {
   const num = parseInt(n, 10) || 0

@@ -28,6 +28,7 @@ const { parseAndInsert, parsePreview } = require('./db/importParser')
 const retentionLedger = require('./db/retentionLedger')
 const retentionReport = require('./db/retentionReport')
 const apiKeysDb = require('./db/apiKeys')
+const todosDb = require('./db/todos')
 const xlsxOut = require('../src/utils/exportXlsx')
 const { generateReportPdf } = require('../src/utils/pdfReport')
 
@@ -254,6 +255,14 @@ const ops = {
   'apiKeys:list': () => apiKeysDb.listKeys(),
   'apiKeys:create': (data) => apiKeysDb.createKey(data),
   'apiKeys:revoke': (id) => apiKeysDb.revokeKey(id),
+
+  'todos:list': (filters, actor) => todosDb.list(filters || {}, actor),
+  'todos:get': (id, actor) => todosDb.getById(id, actor),
+  'todos:stats': (actor) => todosDb.stats(actor),
+  'todos:assignees': (actor) => todosDb.listAssignees(actor),
+  'todos:create': (data, actor) => todosDb.create(data || {}, actor),
+  'todos:update': (id, data, actor) => todosDb.update(id, data || {}, actor),
+  'todos:delete': (id, actor) => todosDb.remove(id, actor),
 
   'uploadLog:list': () => queryRows('SELECT * FROM upload_log ORDER BY imported_at DESC'),
 

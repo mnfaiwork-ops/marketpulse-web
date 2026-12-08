@@ -4,3 +4,4 @@ dist-react/
 *.log
 uploads/
 tmp/
+test/.tmp/

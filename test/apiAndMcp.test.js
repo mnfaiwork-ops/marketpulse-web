@@ -49,6 +49,7 @@ async function connectMcp(key) {
 describe('MarketPulse REST API v1 & MCP Server', () => {
   before(async () => {
     await initDb()
+    await query('DELETE FROM crm_todos')
     await query('DELETE FROM api_keys')
     const r = await apiKeys.createKey({ name: 'test-read', scope: 'read', createdBy: 'test' })
     const a = await apiKeys.createKey({ name: 'test-admin', scope: 'admin', createdBy: 'test' })
@@ -262,5 +263,158 @@ describe('MarketPulse REST API v1 & MCP Server', () => {
       body: { name: 'Short', username: 'shortpw', password: '123', role: 'Staff' },
     })
     assert.ok(badPass.json?.error)
+  })
+
+  test('CRM & CS Action Todos via MCP (auto-segment) + strict role isolation (CS vs Admin/Staff vs Purchasing)', async () => {
+    // 1. Purchasing API key is blocked from /api/v1/todos and MCP purchasing has zero todo tools
+    const purTodo = await apiFetch('/api/v1/todos', { key: purchasingKey })
+    assert.equal(purTodo.status, 403)
+
+    const purMcp = await connectMcp(purchasingKey)
+    try {
+      const purTools = await purMcp.client.listTools()
+      const purNames = purTools.tools.map(t => t.name)
+      assert.ok(!purNames.includes('list_todos'))
+      assert.ok(!purNames.includes('admin_create_todo'))
+    } finally {
+      await purMcp.transport.close()
+    }
+
+    // 2. Create CS users & Staff user via admin API (idempotent cleanup first)
+    await query("DELETE FROM users WHERE username IN ('cs_satu', 'cs_dua', 'staff_crm')")
+    await apiFetch('/api/v1/admin/users', {
+      method: 'POST',
+      key: adminKey,
+      body: { name: 'CS Satu', username: 'cs_satu', password: 'password123', role: 'CS' },
+    })
+    await apiFetch('/api/v1/admin/users', {
+      method: 'POST',
+      key: adminKey,
+      body: { name: 'CS Dua', username: 'cs_dua', password: 'password123', role: 'CS' },
+    })
+    await apiFetch('/api/v1/admin/users', {
+      method: 'POST',
+      key: adminKey,
+      body: { name: 'Staff CRM', username: 'staff_crm', password: 'password123', role: 'Staff' },
+    })
+
+    // 3. MCP admin_create_todo preview (apply: false) + apply (apply: true) with inline segment
+    const todoPayload = {
+      title: 'Follow up pelanggan Amura belum repeat',
+      description: 'Hubungi via WhatsApp dengan penawaran voucher repeat.',
+      analysis_summary: 'Ditemukan pelanggan Amura aktif yang perlu follow-up.',
+      category: 'retention',
+      priority: 'high',
+      brand: 'Amura',
+      assigned_to: 'cs_satu',
+      due_date: '2026-12-20',
+      segment: {
+        name: 'AI: Amura Target Followup',
+        logic: 'AND',
+        conditions: [{ field: 'brand_bought', operator: 'in', value: ['Amura'] }],
+      },
+    }
+
+    let created
+    const adminMcp = await connectMcp(adminKey)
+    try {
+      const prevRes = await adminMcp.client.callTool({
+        name: 'admin_create_todo',
+        arguments: { ...todoPayload, apply: false },
+      })
+      const prevJson = JSON.parse(prevRes.content[0].text)
+      assert.equal(prevJson.preview, true)
+      assert.ok(prevJson.segmentPreview)
+
+      const applyRes = await adminMcp.client.callTool({
+        name: 'admin_create_todo',
+        arguments: { ...todoPayload, apply: true },
+      })
+      created = JSON.parse(applyRes.content[0].text)
+      assert.equal(created.ok, true)
+      assert.equal(created.todo.source, 'mcp')
+      assert.equal(created.todo.assigned_to, 'cs_satu')
+      assert.ok(created.todo.segment_id)
+      assert.equal(created.todo.segment.name, 'AI: Amura Target Followup')
+    } finally {
+      await adminMcp.transport.close()
+    }
+
+    // Also create a general todo (assigned_to: '') and a todo assigned to cs_dua
+    await apiFetch('/api/v1/admin/todos', {
+      method: 'POST',
+      key: adminKey,
+      body: { title: 'Todo Umum Semua CS', assigned_to: '', priority: 'medium' },
+    })
+    const csDuaTodoRes = await apiFetch('/api/v1/admin/todos', {
+      method: 'POST',
+      key: adminKey,
+      body: { title: 'Todo Khusus CS Dua', assigned_to: 'cs_dua', priority: 'low' },
+    })
+    const csDuaTodoId = csDuaTodoRes.json.todo.id
+
+    // Helper for session RPC calls
+    async function loginSession(username, password) {
+      const r = await fetch(`${baseUrl}/api/auth%3Alogin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ args: [username, password, false] }),
+      })
+      const j = await r.json()
+      assert.equal(j.ok, true, `Login failed for ${username}`)
+      return j.rememberToken
+    }
+    async function rpc(channel, args, token) {
+      const r = await fetch(`${baseUrl}/api/${encodeURIComponent(channel)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Session-Token': token },
+        body: JSON.stringify({ args }),
+      })
+      return { status: r.status, json: await r.json() }
+    }
+
+    const cs1Token = await loginSession('cs_satu', 'password123')
+    const staffToken = await loginSession('staff_crm', 'password123')
+    const purToken = await loginSession('purchasing', 'Purchasing1')
+
+    // 5. Purchasing session is strictly blocked (403)
+    const purRpc = await rpc('todos:list', [{}], purToken)
+    assert.equal(purRpc.status, 403)
+
+    // 6. CS Satu sees ONLY own todo + general todo (2 items), NOT cs_dua's todo
+    const cs1List = await rpc('todos:list', [{}], cs1Token)
+    assert.equal(cs1List.status, 200)
+    const cs1Titles = cs1List.json.map(t => t.title)
+    assert.ok(cs1Titles.includes('Follow up pelanggan Amura belum repeat'))
+    assert.ok(cs1Titles.includes('Todo Umum Semua CS'))
+    assert.ok(!cs1Titles.includes('Todo Khusus CS Dua'))
+
+    // 7. CS Satu can update own todo status to 'done', but CANNOT update cs_dua's todo or delete
+    const cs1Done = await rpc('todos:update', [created.todo.id, { status: 'done', completion_note: 'Sudah dihubungi semua' }], cs1Token)
+    assert.equal(cs1Done.status, 200)
+    assert.equal(cs1Done.json.todo.status, 'done')
+    assert.equal(cs1Done.json.todo.completed_by, 'cs_satu')
+
+    const cs1ForbiddenEdit = await rpc('todos:update', [csDuaTodoId, { status: 'done' }], cs1Token)
+    assert.equal(cs1ForbiddenEdit.status, 403)
+
+    const cs1ForbiddenDelete = await rpc('todos:delete', [created.todo.id], cs1Token)
+    assert.equal(cs1ForbiddenDelete.status, 403)
+
+    // 8. Staff sees ALL 3 todos and can delete
+    const staffList = await rpc('todos:list', [{}], staffToken)
+    assert.equal(staffList.status, 200)
+    assert.equal(staffList.json.length, 3)
+
+    // 9. MCP list_todos & get_todo_stats work for read scope
+    const readMcp = await connectMcp(readKey)
+    try {
+      const statsRes = await readMcp.client.callTool({ name: 'get_todo_stats', arguments: {} })
+      const statsJson = JSON.parse(statsRes.content[0].text)
+      assert.equal(statsJson.total, 3)
+      assert.equal(statsJson.done, 1)
+    } finally {
+      await readMcp.transport.close()
+    }
   })
 })

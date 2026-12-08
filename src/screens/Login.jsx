@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { MP, Button, Spinner, Icon, idr } from '../components/ui/index.jsx'
+import { MP, Button, Spinner, Icon, BrandLogo, idr } from '../components/ui/index.jsx'
 import { saveRememberToken } from '../utils/rememberMe.js'
 
 export default function Login({ onLogin }) {
@@ -39,8 +39,8 @@ export default function Login({ onLogin }) {
       <div style={{ flex:1, display:'flex', flexDirection:'column', padding:'40px 56px', background:'#fff' }}>
         {/* Brand mark */}
         <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-          <div style={{ width:28, height:28, borderRadius:7, background:'linear-gradient(135deg,#0D9373,#0B7E63)', display:'flex', alignItems:'center', justifyContent:'center', color:'#fff', fontWeight:700, fontSize:14 }}>M</div>
-          <span style={{ fontWeight:600, fontSize:14 }}>MarketPulse</span>
+          <BrandLogo size={30} />
+          <span style={{ fontWeight:600, fontSize:14.5 }}>MarketPulse</span>
         </div>
 
         {/* Form */}
@@ -92,7 +92,7 @@ export default function Login({ onLogin }) {
               <span style={{ color:MP.accent, marginTop:1, flexShrink:0 }}>
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M5 7V5a3 3 0 0 1 6 0v2" stroke="currentColor" strokeWidth="1.4"/></svg>
               </span>
-              <span>Aplikasi berjalan <b style={{ color:MP.textPrimary, fontWeight:600 }}>offline</b>. Data Anda tetap tersimpan di perangkat ini.</span>
+              <span>Terhubung ke server <b style={{ color:MP.textPrimary, fontWeight:600 }}>MarketPulse Web</b> (PostgreSQL). Semua tim mengakses data yang sama secara real-time.</span>
             </div>
           </div>
         </form>
@@ -112,7 +112,7 @@ export default function Login({ onLogin }) {
 
         <div style={{ position:'relative', display:'flex', alignItems:'center', gap:8, fontSize:11.5, color:'#6B7280', letterSpacing:0.4, textTransform:'uppercase', fontWeight:500 }}>
           <span style={{ width:6, height:6, borderRadius:3, background:MP.accent, boxShadow:'0 0 12px '+MP.accent }} />
-          Offline-first CRM · Windows
+          MarketPulse Web · PostgreSQL
         </div>
 
         <div style={{ position:'relative', flex:1, display:'flex', flexDirection:'column', justifyContent:'center', gap:18 }}>

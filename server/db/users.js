@@ -3,7 +3,7 @@ const crypto = require('crypto')
 const { query, queryOne, queryRows } = require('./pool')
 
 const SAFE_COLS = 'id, name, username, role, created_at'
-const VALID_ROLES = new Set(['Admin', 'Staff', 'Purchasing'])
+const VALID_ROLES = new Set(['Admin', 'Staff', 'CS', 'Purchasing'])
 const REMEMBER_DAYS = 30
 const SESSION_DAYS = 1
 

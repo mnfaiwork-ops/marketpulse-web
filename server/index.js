@@ -233,7 +233,14 @@ function createApp() {
       if (channel === 'auth:resume' && !args[0] && req.cookies?.mp_session) {
         args[0] = req.cookies.mp_session
       }
-      const result = await fn(...args)
+      let result
+      if (channel === 'todos:list') result = await fn(args[0] || {}, user)
+      else if (channel === 'todos:get') result = await fn(args[0], user)
+      else if (channel === 'todos:stats' || channel === 'todos:assignees') result = await fn(user)
+      else if (channel === 'todos:create') result = await fn(args[0] || {}, user)
+      else if (channel === 'todos:update') result = await fn(args[0], args[1] || {}, user)
+      else if (channel === 'todos:delete') result = await fn(args[0], user)
+      else result = await fn(...args)
 
       if (channel === 'auth:forget') {
         clearSessionCookie(res)
@@ -241,6 +248,9 @@ function createApp() {
 
       return res.json(result === undefined ? null : result)
     } catch (e) {
+      if (e?.statusCode && e.statusCode >= 400 && e.statusCode < 500) {
+        return res.status(e.statusCode).json({ error: e.message })
+      }
       console.error(`Channel ${channel} error:`, e)
       return res.status(500).json({ error: safeServerError(e) })
     }

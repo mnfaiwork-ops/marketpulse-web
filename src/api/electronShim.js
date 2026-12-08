@@ -239,6 +239,20 @@ if (typeof window !== 'undefined' && !window.electronAPI) {
       update: (id, data) => invoke('users:update', id, data),
       delete: (id) => invoke('users:delete', id),
     },
+    todos: {
+      list: (filters) => invoke('todos:list', filters || {}),
+      get: (id) => invoke('todos:get', id),
+      stats: () => invoke('todos:stats'),
+      assignees: () => invoke('todos:assignees'),
+      create: (data) => invoke('todos:create', data),
+      update: (id, data) => invoke('todos:update', id, data),
+      delete: (id) => invoke('todos:delete', id),
+    },
+    apiKeys: {
+      list: () => invoke('apiKeys:list'),
+      create: (data) => invoke('apiKeys:create', data),
+      revoke: (id) => invoke('apiKeys:revoke', id),
+    },
     uploadLog: {
       list: () => invoke('uploadLog:list'),
     },

@@ -241,6 +241,26 @@ function createApiV1Router() {
     ops['kpi:resolveTargets'](queryParams(req.query))
   ))
 
+  // --- CRM & CS Action Todos (read, admin; strictly blocked for purchasing) ---
+  router.get('/todos', requireApiAuth('read'), wrap((req) =>
+    ops['todos:list'](queryParams(req.query), req.apiPrincipal)
+  ))
+  router.get('/todos/stats', requireApiAuth('read'), wrap((req) =>
+    ops['todos:stats'](req.apiPrincipal)
+  ))
+  router.get('/todos/assignees', requireApiAuth('read'), wrap((req) =>
+    ops['todos:assignees'](req.apiPrincipal)
+  ))
+  router.get('/todos/:id', requireApiAuth('read'), wrap(async (req) => {
+    const todo = await ops['todos:get'](Number(req.params.id), req.apiPrincipal)
+    if (!todo) {
+      const err = new Error('Todo tidak ditemukan.')
+      err.statusCode = 404
+      throw err
+    }
+    return todo
+  }))
+
   // --- Admin Write Endpoints (scope: admin ONLY) ---
   router.post('/admin/kpi/targets', requireApiAuth('admin'), wrap((req) => ops['kpi:addTarget'](req.body)))
   router.put('/admin/reports/marketplace-weekly/target', requireApiAuth('admin'), wrap((req) =>
@@ -276,6 +296,23 @@ function createApiV1Router() {
   ))
   router.delete('/admin/api-keys/:id', requireApiAuth('admin'), wrap((req) =>
     ops['apiKeys:revoke'](Number(req.params.id))
+  ))
+
+  // --- CRM & CS Todos & Segments Write Endpoints (scope: admin ONLY) ---
+  router.post('/admin/segments', requireApiAuth('admin'), wrap((req) =>
+    ops['segments:save']({
+      ...req.body,
+      created_by: req.body?.created_by || req.apiPrincipal?.name || 'api',
+    })
+  ))
+  router.post('/admin/todos', requireApiAuth('admin'), wrap((req) =>
+    ops['todos:create']({ ...req.body, source: req.body?.source || 'api' }, req.apiPrincipal)
+  ))
+  router.patch('/admin/todos/:id', requireApiAuth('admin'), wrap((req) =>
+    ops['todos:update'](Number(req.params.id), req.body, req.apiPrincipal)
+  ))
+  router.delete('/admin/todos/:id', requireApiAuth('admin'), wrap((req) =>
+    ops['todos:delete'](Number(req.params.id), req.apiPrincipal)
   ))
 
   return router

@@ -10,12 +10,13 @@ const MCP_INSTRUCTIONS = [
   'MarketPulse Web MCP Server (PostgreSQL) untuk Sinergi Group.',
   'Brand utama: Amura, Reglow. Marketplace: Shopee, TikTok Shop. Zona waktu: Asia/Jakarta (WIB).',
   'Aturan akses:',
-  '- Scope `purchasing`: hanya tool purchasing (tanpa PII pelanggan).',
+  '- Scope `purchasing`: hanya tool purchasing (tanpa PII pelanggan dan tanpa Todo CRM & CS).',
   '- Scope `read`: semua tool baca + `query_readonly` (SQL SELECT aman lewat role PostgreSQL read-only).',
   '- Scope `admin`: semua tool baca + tool tulis `admin_*`.',
   'Aturan tool:',
   '- Gunakan tool terstruktur terlebih dahulu sebelum memakai `query_readonly`.',
   '- Untuk tool tulis `admin_*`, selalu panggil dulu dengan `apply: false` (pratinjau), tampilkan ringkasan perubahan ke pengguna, lalu panggil lagi dengan `apply: true` setelah disetujui.',
+  '- Workflow Todo Otomatis CRM & CS: analisa data (RFM, CLTV, onboarding, follow-up, atau `query_readonly`) → cek daftar assignee via `list_crm_assignees` → buat Action Todo via `admin_create_todo` (bisa sertakan `segment` agar otomatis membuat segmen pelanggan target yang langsung bisa diklik tim CS di halaman Follow-up/To do).',
 ].join('\n')
 
 function jsonResult(data) {
@@ -443,6 +444,37 @@ function createMcpServerForPrincipal(principal) {
     safeTool((args) => ops['kpi:listTargets'](args))
   )
 
+  // --- CRM & CS Action Todos (read, admin; strictly excluded from purchasing) ---
+  server.tool(
+    'list_todos',
+    'Ambil daftar Action Todo tim CRM & CS (termasuk segmen target yang tertaut).',
+    {
+      status: z.enum(['all', 'active', 'open', 'in_progress', 'done', 'dismissed']).optional(),
+      priority: z.enum(['all', 'high', 'medium', 'low']).optional(),
+      category: z.enum(['all', 'followup', 'retention', 'onboarding', 'voucher', 'campaign', 'other']).optional(),
+      brand: z.string().optional(),
+      assigned_to: z.string().optional().describe('Username CS/Staff, atau "__unassigned__" untuk todo umum.'),
+      source: z.enum(['all', 'manual', 'mcp', 'api']).optional(),
+      search: z.string().optional(),
+      limit: z.number().int().min(1).max(500).optional(),
+    },
+    safeTool((args) => ops['todos:list'](args, principal))
+  )
+
+  server.tool(
+    'get_todo_stats',
+    'Ambil ringkasan jumlah Action Todo CRM & CS (open, in_progress, done, prioritas tinggi, overdue, dibuat oleh AI/MCP).',
+    {},
+    safeTool(() => ops['todos:stats'](principal))
+  )
+
+  server.tool(
+    'list_crm_assignees',
+    'Ambil daftar username & nama user CRM/CS (Admin, Staff, CS — tanpa Purchasing) yang bisa di-assign pada Todo.',
+    {},
+    safeTool(() => ops['todos:assignees'](principal))
+  )
+
   // --- Admin Write Tools (ONLY registered for scope === 'admin') ---
   if (!canWriteAdmin(principal)) {
     return server
@@ -542,6 +574,121 @@ function createMcpServerForPrincipal(principal) {
       if (action === 'create') return ops['apiKeys:create']({ name, scope: scope || 'read', createdBy: principal.name })
       if (!id) throw new Error('id wajib diisi untuk action=revoke.')
       return ops['apiKeys:revoke'](id)
+    })
+  )
+
+  const segmentConditionSchema = z.object({
+    field: z.string().describe('ID field segmen: brand_bought, brand_not_bought, product_bought, sku_not_bought, periode_beli, jumlah_beli_min, spend_min, periode_kontak, status_followup, sales_initiative, kota, provinsi, rfm, marketplace, cltv_status, cltv_12m, cltv_to_date, cltv_below_peer_pct.'),
+    operator: z.string().describe('Operator: in, nin, last_n, older_n, between, never, gte, lte, gt, lt.'),
+    value: z.any().optional().describe('Nilai kondisi sesuai operator (array untuk in/nin, angka untuk last_n/older_n/numeric, [min,max] untuk between, null untuk never).'),
+  })
+
+  server.tool(
+    'admin_create_segment',
+    '[ADMIN] Buat segmen pelanggan baru di menu Segmentasi CRM & CS. Panggil dulu dengan apply=false untuk pratinjau jumlah pelanggan yang cocok.',
+    {
+      name: z.string().min(1),
+      description: z.string().optional(),
+      logic: z.enum(['AND', 'OR']).default('AND'),
+      conditions: z.array(segmentConditionSchema).min(1),
+      apply: z.boolean().default(false),
+    },
+    safeTool(async ({ name, description, logic, conditions, apply }) => {
+      const preview = await ops['segments:preview'](conditions, logic)
+      if (!apply) {
+        return {
+          preview: true,
+          action: 'segments:save',
+          payload: { name, description: description || '', logic, conditions },
+          matchingPreview: preview,
+          message: `Pratinjau segmen "${name}": ${preview?.count ?? 0} pelanggan cocok. Panggil ulang dengan apply=true untuk menyimpan.`,
+        }
+      }
+      const saved = await ops['segments:save']({
+        name,
+        description: description || '',
+        logic,
+        conditions,
+        created_by: principal.name || 'mcp',
+      })
+      return { ok: true, segment: { id: saved.id, name, logic, conditions }, matchingPreview: preview }
+    })
+  )
+
+  server.tool(
+    'admin_create_todo',
+    '[ADMIN] Buat Action Todo baru untuk tim CRM & CS (muncul di board Todo web). Opsional: sertakan objek `segment` agar otomatis membuat segmen pelanggan target dan menautkannya ke Todo. Panggil dulu dengan apply=false untuk pratinjau.',
+    {
+      title: z.string().min(1).max(200),
+      description: z.string().optional().describe('Langkah kerja / instruksi untuk tim CRM & CS.'),
+      analysis_summary: z.string().optional().describe('Ringkasan temuan / angka hasil analisa database yang mendasari Todo ini.'),
+      category: z.enum(['followup', 'retention', 'onboarding', 'voucher', 'campaign', 'other']).default('followup'),
+      priority: z.enum(['high', 'medium', 'low']).default('medium'),
+      brand: z.string().optional().describe('Amura, Reglow, atau kosong untuk semua brand.'),
+      assigned_to: z.string().optional().describe('Username CS/Staff tertentu (lihat `list_crm_assignees`), atau kosong agar tampil untuk semua CS.'),
+      due_date: z.string().optional().describe('Format YYYY-MM-DD.'),
+      segment_id: z.string().optional().describe('ID segmen yang sudah ada jika ingin menautkan ke segmen existing.'),
+      segment: z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        logic: z.enum(['AND', 'OR']).default('AND'),
+        conditions: z.array(segmentConditionSchema).min(1),
+      }).optional().describe('Opsional: buat segmen pelanggan baru secara otomatis dan tautkan ke Todo ini.'),
+      apply: z.boolean().default(false),
+    },
+    safeTool(async ({ apply, ...payload }) => {
+      if (!apply) {
+        let segmentPreview = null
+        if (payload.segment) {
+          segmentPreview = await ops['segments:preview'](payload.segment.conditions, payload.segment.logic || 'AND')
+        }
+        return {
+          preview: true,
+          action: 'todos:create',
+          payload,
+          segmentPreview,
+          message: segmentPreview
+            ? `Pratinjau Todo "${payload.title}" + segmen baru "${payload.segment.name}" (${segmentPreview.count ?? 0} pelanggan). Panggil ulang dengan apply=true untuk menyimpan.`
+            : `Pratinjau Todo "${payload.title}". Panggil ulang dengan apply=true untuk menyimpan.`,
+        }
+      }
+      return ops['todos:create']({ ...payload, source: 'mcp', created_by: principal.name || 'mcp' }, principal)
+    })
+  )
+
+  server.tool(
+    'admin_update_todo',
+    '[ADMIN] Update status, prioritas, assignee, deadline, atau catatan Action Todo CRM & CS. Panggil dulu dengan apply=false untuk pratinjau.',
+    {
+      id: z.number().int().positive(),
+      title: z.string().optional(),
+      description: z.string().optional(),
+      analysis_summary: z.string().optional(),
+      category: z.enum(['followup', 'retention', 'onboarding', 'voucher', 'campaign', 'other']).optional(),
+      priority: z.enum(['high', 'medium', 'low']).optional(),
+      status: z.enum(['open', 'in_progress', 'done', 'dismissed']).optional(),
+      brand: z.string().optional(),
+      assigned_to: z.string().optional(),
+      due_date: z.string().nullable().optional(),
+      completion_note: z.string().optional(),
+      apply: z.boolean().default(false),
+    },
+    safeTool(({ id, apply, ...data }) => {
+      if (!apply) return { preview: true, action: 'todos:update', id, data, message: 'Pratinjau saja. Panggil ulang dengan apply=true untuk menyimpan.' }
+      return ops['todos:update'](id, data, principal)
+    })
+  )
+
+  server.tool(
+    'admin_delete_todo',
+    '[ADMIN] Hapus Action Todo CRM & CS berdasarkan ID. Panggil dulu dengan apply=false untuk pratinjau.',
+    {
+      id: z.number().int().positive(),
+      apply: z.boolean().default(false),
+    },
+    safeTool(({ id, apply }) => {
+      if (!apply) return { preview: true, action: 'todos:delete', id, message: 'Pratinjau saja. Panggil ulang dengan apply=true untuk menghapus.' }
+      return ops['todos:delete'](id, principal)
     })
   )
 

@@ -417,3 +417,28 @@ CREATE TABLE IF NOT EXISTS api_keys (
   created_at TEXT DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
 );
 CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(key_hash);
+
+-- CRM & CS Action Todos (manual & AI/MCP-generated). Strictly excluded from Purchasing.
+CREATE TABLE IF NOT EXISTS crm_todos (
+  id               SERIAL PRIMARY KEY,
+  title            TEXT NOT NULL,
+  description      TEXT DEFAULT '',
+  analysis_summary TEXT DEFAULT '',
+  category         TEXT NOT NULL DEFAULT 'followup',
+  priority         TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('high', 'medium', 'low')),
+  status           TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'done', 'dismissed')),
+  brand            TEXT DEFAULT '',
+  assigned_to      TEXT DEFAULT '',
+  due_date         TEXT,
+  segment_id       TEXT REFERENCES segments(id) ON DELETE SET NULL,
+  target_count     INTEGER DEFAULT 0,
+  source           TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'mcp', 'api')),
+  created_by       TEXT DEFAULT '',
+  completed_by     TEXT DEFAULT '',
+  completed_at     TEXT,
+  completion_note  TEXT DEFAULT '',
+  created_at       TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+  updated_at       TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+);
+CREATE INDEX IF NOT EXISTS idx_crm_todos_status_assignee ON crm_todos(status, assigned_to, priority);
+CREATE INDEX IF NOT EXISTS idx_crm_todos_segment ON crm_todos(segment_id) WHERE segment_id IS NOT NULL;

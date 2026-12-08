@@ -187,7 +187,7 @@ function CatatModal({ row, status, notes, saving, onStatus, onNotes, onSave, onC
   )
 }
 
-export default function FollowUp({ user, navigate, onLogout, activeSegment, onChangeSegment }) {
+export default function FollowUp({ user, navigate, onLogout, activeSegment, onChangeSegment, embedded = false }) {
   const [tab, setTab] = useState('belum')
   const [filters, setFilters] = useState({ marketplace:'', brand:'', search:'', checkpoint:'', priority:'' })
   const [searchInput, setSearchInput] = useState('')
@@ -385,26 +385,7 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
     setExporting(false)
   }
 
-  return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
-      <Sidebar active="followup" navigate={navigate} user={user} onLogout={onLogout} />
-
-      <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
-        {/* Named for what it is — a task list — rather than "Follow Up", which
-            after the Onboarding split also named the Follow Up Existing
-            screen. The subtitle keeps the connection to where the list comes
-            from, since the name no longer says it. */}
-        <Topbar
-          title="To do"
-          subtitle="Dari Segmentasi — pilih segmen pelanggan, filter, lalu update status follow-up"
-          right={
-            <Button variant="secondary" size="sm" icon={exporting ? <Spinner size={12} /> : Icon.download(13)}
-              disabled={!activeSegment || exporting} onClick={handleExport}>
-              {exporting ? 'Mengekspor…' : 'Export .xlsx'}
-            </Button>
-          }
-        />
-
+  const body = (
         <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:14 }}>
           {/* Active segment bar */}
           <Card padding={14}>
@@ -426,6 +407,12 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
                   </div>
                   <span style={{ flex:1 }} />
                   <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>Ganti Segmen</Button>
+                  {embedded && (
+                    <Button variant="secondary" size="sm" icon={exporting ? <Spinner size={12} /> : Icon.download(13)}
+                      disabled={!activeSegment || exporting} onClick={handleExport}>
+                      {exporting ? 'Mengekspor…' : 'Export .xlsx'}
+                    </Button>
+                  )}
                 </>
               )}
             </div>
@@ -639,12 +626,43 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
             </>
           )}
         </div>
-      </div>
+  )
 
+  const overlays = (
+    <>
       <SegmentPickerModal open={pickerOpen} onClose={() => setPickerOpen(false)} onPick={pickSegment} savedSegments={savedSegments} currentId={activeSegment?.id} />
       <CatatModal row={modalRow} status={modalStatus} notes={modalNotes} saving={modalSaving}
         onStatus={setModalStatus} onNotes={setModalNotes} onSave={saveModal} onClose={() => setModalRow(null)} />
       <Toast message={toast} onClose={() => setToast(null)} />
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <>
+        {body}
+        {overlays}
+      </>
+    )
+  }
+
+  return (
+    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
+      <Sidebar active="followup" navigate={navigate} user={user} onLogout={onLogout} />
+      <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
+        <Topbar
+          title="Action To Do"
+          subtitle="Dari Segmentasi — pilih segmen pelanggan, filter, lalu update status follow-up"
+          right={
+            <Button variant="secondary" size="sm" icon={exporting ? <Spinner size={12} /> : Icon.download(13)}
+              disabled={!activeSegment || exporting} onClick={handleExport}>
+              {exporting ? 'Mengekspor…' : 'Export .xlsx'}
+            </Button>
+          }
+        />
+        {body}
+      </div>
+      {overlays}
     </div>
   )
 }

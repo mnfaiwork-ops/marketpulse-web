@@ -5,7 +5,7 @@ import Customers from './screens/Customers.jsx'
 import CustomerDetail from './screens/CustomerDetail.jsx'
 import Onboarding from './screens/Onboarding.jsx'
 import Segmentasi from './screens/Segmentasi.jsx'
-import FollowUp from './screens/FollowUp.jsx'
+import ActionTodos from './screens/ActionTodos.jsx'
 import AnalisispProduk from './screens/AnalisispProduk.jsx'
 import RepeatRevenue from './screens/RepeatRevenue.jsx'
 import ReportWeeklyMarketplace from './screens/ReportWeeklyMarketplace.jsx'
@@ -14,11 +14,9 @@ import RedemptionPerformance from './screens/RedemptionPerformance.jsx'
 import Laporan from './screens/Laporan.jsx'
 import PerformaCS from './screens/PerformaCS.jsx'
 import UploadData from './screens/UploadData.jsx'
-import KirimKeManager from './screens/KirimKeManager.jsx'
 import AdminPanel from './screens/AdminPanel.jsx'
 import TargetKPI from './screens/TargetKPI.jsx'
 import Cltv from './screens/Cltv.jsx'
-import UpdateDialog from './components/ui/UpdateDialog.jsx'
 import PurchasingApp from './purchasing/PurchasingApp.jsx'
 import { readRememberToken, clearRememberToken } from './utils/rememberMe.js'
 
@@ -55,10 +53,10 @@ export default function App() {
   }
 
   if (mode === null) return null
-  if (mode === 'purchasing') return <><PurchasingApp /><UpdateDialog /></>
-  if (resuming) return <UpdateDialog />
+  if (mode === 'purchasing') return <PurchasingApp />
+  if (resuming) return null
   if (!user) {
-    return <><Login onLogin={(u) => { setUser(u); navigate('dashboard') }} /><UpdateDialog /></>
+    return <Login onLogin={(u) => { setUser(u); navigate('dashboard') }} />
   }
   if (user.role === 'Purchasing') {
     return <PurchasingApp initialUser={user} onLogout={logout} />
@@ -75,7 +73,7 @@ export default function App() {
   else if (name === 'onboarding') content = <Onboarding {...props} mode="new" />
   else if (name === 'followup-existing') content = <Onboarding {...props} mode="existing" />
   else if (name === 'segmentasi') content = <Segmentasi {...props} onApplyToFollowUp={setActiveSegment} />
-  else if (name === 'followup') content = <FollowUp {...props} activeSegment={activeSegment} onChangeSegment={setActiveSegment} />
+  else if (name === 'followup' || name === 'action-todos') content = <ActionTodos {...props} activeSegment={activeSegment} onChangeSegment={setActiveSegment} initialTab={params.tab} />
   else if (name === 'analisis-produk') content = <AnalisispProduk {...props} />
   else if (name === 'repeat-revenue') content = <RepeatRevenue {...props} />
   else if (name === 'report-weekly-marketplace' && user.role === 'Admin') content = <ReportWeeklyMarketplace {...props} />
@@ -89,9 +87,8 @@ export default function App() {
   else if (name === 'laporan' && user.role === 'Admin') content = <Laporan {...props} />
   else if (name === 'target-kpi' && user.role === 'Admin') content = <TargetKPI {...props} />
   else if (name === 'upload')    content = <UploadData {...props} />
-  else if (name === 'kirim' && (user.role === 'Admin' || user.role === 'Staff')) content = <KirimKeManager {...props} />
   else if (name === 'admin' && (user.role === 'Admin' || user.role === 'Staff')) content = <AdminPanel {...props} tab={params.tab} />
   else content = <Dashboard {...props} />
 
-  return <>{content}<UpdateDialog /></>
+  return content
 }

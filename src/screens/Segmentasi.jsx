@@ -437,7 +437,7 @@ export default function Segmentasi({ user, navigate, onLogout, onApplyToFollowUp
 
   function useInFollowUp() {
     onApplyToFollowUp?.({ id: currentId || 'tmp-' + Date.now(), name, description, logic, conditions })
-    navigate('followup')
+    navigate('followup', { tab: 'followup' })
   }
 
   const allSegments = [...PRESET_SEGMENTS, ...userSegments]

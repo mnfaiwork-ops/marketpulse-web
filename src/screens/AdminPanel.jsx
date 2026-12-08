@@ -1,11 +1,16 @@
 import React, { useState, useEffect } from 'react'
 import { MP, Icon, Badge, BrandBadge, MarketplaceBadge, Button, Card, Spinner, idr } from '../components/ui/index.jsx'
 import { Sidebar, Topbar } from '../components/ui/Sidebar.jsx'
-import UpdatePanel from '../components/ui/UpdatePanel.jsx'
-import PurchasingExport from './PurchasingExport.jsx'
+import McpSettingsTab from '../components/ui/McpSettingsTab.jsx'
 
 function RoleBadge({ role }) {
-  const p = { Admin:{ fg:MP.accent, bg:MP.accentSoftBg }, Staff:{ fg:'#1D4ED8', bg:'#DBEAFE' }, Viewer:{ fg:'#475569', bg:'#E2E8F0' } }[role] || { fg:'#374151', bg:'#F3F4F6' }
+  const p = {
+    Admin:      { fg: MP.accent, bg: MP.accentSoftBg },
+    Staff:      { fg: '#1D4ED8', bg: '#DBEAFE' },
+    CS:         { fg: '#047857', bg: '#D1FAE5' },
+    Purchasing: { fg: '#B45309', bg: '#FEF3C7' },
+    Viewer:     { fg: '#475569', bg: '#E2E8F0' },
+  }[role] || { fg: '#374151', bg: '#F3F4F6' }
   return <span style={{ display:'inline-flex', alignItems:'center', padding:'2px 8px', borderRadius:5, fontSize:11, fontWeight:600, letterSpacing:0.1, color:p.fg, background:p.bg }}>{role}</span>
 }
 
@@ -38,14 +43,6 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
   const [form, setForm] = useState(EMPTY_FORM)
   const [formError, setFormError] = useState('')
   const [recalcLoading, setRecalcLoading] = useState(false)
-  const [backupLoading, setBackupLoading] = useState(false)
-  const [restoreConfirm, setRestoreConfirm] = useState(false)
-  const [csPending, setCsPending] = useState(null)   // validated files awaiting confirmation
-  const [csImporting, setCsImporting] = useState(null) // { done, total, current } while merging
-  const [csImportLog, setCsImportLog] = useState([])
-  const [csBackup, setCsBackup] = useState(false)      // backup before merge is opt-in: each copy is the full DB size
-  const [csMessages, setCsMessages] = useState([])     // one { tone, text } per file
-  const [restoreLoading, setRestoreLoading] = useState(false)
   const [toast, setToast] = useState(null)
 
   // Danger Zone state
@@ -64,10 +61,6 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
   const [cmResetConfirm, setCmResetConfirm] = useState(false)
 
   useEffect(() => { loadAll() }, [])
-
-  useEffect(() => {
-    if (isAdmin) window.electronAPI.csData.getImportLog().then(setCsImportLog)
-  }, [isAdmin])
 
   useEffect(() => { if (activeTab === 'colmap') loadColMappings(cmPlatform) }, [activeTab, cmPlatform])
 
@@ -118,80 +111,6 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
   function showToast(type, message, duration = 4000) {
     setToast({ type, message })
     setTimeout(() => setToast(null), duration)
-  }
-
-  async function handleCsPick() {
-    setCsMessages([])
-    const res = await window.electronAPI.csData.pickAndValidate()
-    if (res.canceled) return
-    setCsPending(res.files)
-  }
-
-  async function handleCsImport() {
-    const files = (csPending || []).filter(f => !f.error)
-    if (!files.length) return
-    const messages = []
-    if (csBackup) {
-      // Each merge is one transaction, so a failed file already rolls back.
-      // The backup only guards against a merge that succeeds with bad data.
-      const b = await window.electronAPI.db.backup()
-      if (b.canceled) return
-      if (b.error) { setCsMessages([{ tone: 'error', text: 'Backup gagal, import tidak dijalankan: ' + b.error }]); return }
-    }
-    setCsImporting({ done: 0, total: files.length, current: files[0].fileName })
-    try {
-      // One at a time: each merge is a single transaction over the same tables.
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i]
-        setCsImporting({ done: i, total: files.length, current: f.fileName })
-        const label = `${f.meta.source_label} (${f.fileName})`
-        try {
-          const res = await window.electronAPI.csData.import(f.filePath)
-          if (res.error) messages.push({ tone: 'error', text: `${label}: ${res.error}` })
-          else {
-            const w = res.warnings && res.warnings.length ? ' Peringatan: ' + res.warnings.join(' ') : ''
-            messages.push({ tone: 'ok', text:
-              `${label}: ${res.stats.customers_new} customer baru, ${res.stats.orders_new} order baru, ${res.stats.orders_updated || 0} status order diperbarui, ${res.stats.journey_new} journey baru.` + w })
-          }
-        } catch (e) {
-          messages.push({ tone: 'error', text: `${label}: import gagal, ${e.message}` })
-        }
-        setCsMessages([...messages])
-      }
-      setCsImportLog(await window.electronAPI.csData.getImportLog())
-    } catch (e) {
-      messages.push({ tone: 'error', text: 'Import gagal: ' + e.message })
-      setCsMessages([...messages])
-    }
-    setCsPending(null)
-    setCsImporting(null)
-  }
-
-  async function handleBackup() {
-    setBackupLoading(true)
-    try {
-      const result = await window.electronAPI.db.backup()
-      if (result.canceled) return
-      if (result.error) showToast('error', 'Backup gagal: ' + result.error)
-      else showToast('success', `Backup berhasil disimpan di ${result.path}`)
-    } catch(e) { showToast('error', e.message) }
-    setBackupLoading(false)
-  }
-
-  async function handleRestore() {
-    setRestoreLoading(true)
-    setRestoreConfirm(false)
-    try {
-      const result = await window.electronAPI.db.restore()
-      if (result.canceled) { setRestoreLoading(false); return }
-      if (result.error) {
-        showToast('error', result.error)
-      } else {
-        showToast('success', 'Database berhasil dipulihkan. App akan dimuat ulang…', 2500)
-        setTimeout(() => window.location.reload(), 2000)
-      }
-    } catch(e) { showToast('error', e.message) }
-    setRestoreLoading(false)
   }
 
   async function loadColMappings(platform) {
@@ -270,21 +189,19 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
         <Topbar
-          title={isAdmin ? 'Admin' : 'Pengaturan'}
-          subtitle={isAdmin ? 'Users, import history & database' : 'Upload log & database'}
-          right={isAdmin ? <Button variant="primary" size="sm" icon={Icon.plus(13)} onClick={() => { setForm(EMPTY_FORM); setFormError(''); setShowAddModal(true) }}>Add User</Button> : null}
+          title={isAdmin ? 'Admin & Pengaturan' : 'Pengaturan'}
+          subtitle={isAdmin ? 'Users, MCP & API Keys, upload log & database' : 'Upload log & database'}
+          right={isAdmin && activeTab === 'users' ? <Button variant="primary" size="sm" icon={Icon.plus(13)} onClick={() => { setForm(EMPTY_FORM); setFormError(''); setShowAddModal(true) }}>Add User</Button> : null}
         />
 
         {/* Tab bar */}
         <div style={{ padding:'0 24px', borderBottom:'1px solid '+MP.border, background:'#fff', display:'flex', alignItems:'center', gap:4, height:42 }}>
           {[
             { id:'users',  label:'Users',          count:users.length,       adminOnly:true },
-            { id:'log',    label:'Upload Log',      count:uploadLog.length },
-            { id:'update', label:'Update Aplikasi' },
-            { id:'csdata', label:'Data CS',                                adminOnly:true },
-            { id:'purchasing', label:'Data Purchasing',                       adminOnly:true },
-            { id:'colmap', label:'Column Mapping',                            adminOnly:true },
-            { id:'danger', label:'Danger Zone',     danger:true,              adminOnly:true },
+            { id:'mcp',    label:'MCP & API',                                adminOnly:true },
+            { id:'log',    label:'Upload Log',     count:uploadLog.length },
+            { id:'colmap', label:'Column Mapping',                           adminOnly:true },
+            { id:'danger', label:'Danger Zone',    danger:true,              adminOnly:true },
           ].filter(t => isAdmin || !t.adminOnly).map(t => {
             const isActive = activeTab === t.id
             const isDanger = !!t.danger
@@ -351,7 +268,9 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
             </Card>
           )}
 
-          {!loading && activeTab === 'update' && <UpdatePanel />}
+          {!loading && activeTab === 'mcp' && isAdmin && (
+            <McpSettingsTab user={user} showToast={showToast} />
+          )}
 
           {!loading && activeTab === 'log' && (
             <Card padding={0}>
@@ -383,110 +302,6 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
                   ))}
                 </tbody>
               </table>
-            </Card>
-          )}
-
-          {/* Purchasing tab — builds the clean file for Team Purchasing */}
-          {!loading && activeTab === 'purchasing' && <PurchasingExport user={user} />}
-
-          {/* Data CS tab — import only; export lives on Kirim ke Manager */}
-          {!loading && activeTab === 'csdata' && (
-            <Card>
-              <div style={{ fontSize:12, color:MP.textMuted, marginBottom:16, lineHeight:1.5 }}>
-                Export data mesin ini pindah ke menu <strong>Kirim ke Manager</strong> di sidebar.
-                Tab ini sekarang khusus untuk menggabungkan file dari mesin CS.
-              </div>
-                <div style={{ fontSize:13, fontWeight:600, marginBottom:4 }}>Import Data CS</div>
-                <div style={{ fontSize:12, color:MP.textMuted, marginBottom:10 }}>
-                  Gabungkan file .mpx dari mesin CS ke database ini. Data digabung, bukan ditimpa —
-                  tidak ada yang dihapus. Import file yang sama dua kali aman. Beberapa file bisa dipilih sekaligus.
-                </div>
-
-                {csPending ? (
-                  <div style={{ padding:'10px 14px', borderRadius:8, background:'#FFFBEB', border:'1px solid #FDE68A', fontSize:12.5 }}>
-                    <div style={{ fontWeight:600, marginBottom:6 }}>Konfirmasi import ({csPending.length} file)</div>
-                    {csPending.map(f => (
-                      <div key={f.filePath} style={{ padding:'6px 0', borderTop:'1px solid #FDE68A' }}>
-                        <div style={{ fontWeight:600, wordBreak:'break-all' }}>{f.fileName}</div>
-                        {f.error ? (
-                          <div style={{ color:'#B91C1C' }}>Tidak bisa digabung: {f.error}</div>
-                        ) : (
-                          <>
-                            <div>Sumber: {f.meta.source_label} (oleh {f.meta.exported_by}) · Brand: {f.meta.brands || '—'} · Dibuat: {f.meta.exported_at}</div>
-                            <div>Isi: {f.counts.customers} customer, {f.counts.orders} order, {f.counts.journey} journey.</div>
-                          </>
-                        )}
-                      </div>
-                    ))}
-                    {csImporting && (
-                      <div style={{ marginTop:6, color:MP.textMuted }}>
-                        Menggabungkan {csImporting.done + 1} dari {csImporting.total}: {csImporting.current}
-                      </div>
-                    )}
-                    <label style={{ display:'flex', alignItems:'flex-start', gap:8, marginTop:10, cursor: csImporting ? 'default' : 'pointer' }}>
-                      <input type="checkbox" checked={csBackup} onChange={e => setCsBackup(e.target.checked)} disabled={!!csImporting}
-                        style={{ width:14, height:14, marginTop:2, cursor:'inherit', accentColor:MP.accent }} />
-                      <span>
-                        Backup database dulu sebelum digabung
-                        <span style={{ display:'block', color:MP.textMuted }}>
-                          Tiap backup butuh ruang kosong seukuran database{dbInfo?.size ? ` (${formatBytes(dbInfo.size)})` : ''}. File yang gagal digabung otomatis dibatalkan, jadi backup tidak wajib.
-                        </span>
-                      </span>
-                    </label>
-                    <div style={{ display:'flex', gap:8, marginTop:10 }}>
-                      <Button variant="primary" size="sm" onClick={handleCsImport}
-                        disabled={!!csImporting || !csPending.some(f => !f.error)}>
-                        {csImporting ? 'Menggabungkan…' : `Gabungkan ${csPending.filter(f => !f.error).length} File`}
-                      </Button>
-                      <Button variant="secondary" size="sm" onClick={() => setCsPending(null)} disabled={!!csImporting}>Batal</Button>
-                    </div>
-                  </div>
-                ) : (
-                  <Button variant="secondary" size="sm" onClick={handleCsPick}>Pilih File .mpx…</Button>
-                )}
-
-                {csImportLog.length > 0 && (
-                  <div style={{ marginTop:18 }}>
-                    <div style={{ fontSize:12.5, fontWeight:600, marginBottom:6 }}>Riwayat Import</div>
-                    <div style={{ overflowX:'auto' }}>
-                      <table style={{ width:'100%', borderCollapse:'collapse', fontSize:12 }}>
-                        <thead>
-                          <tr>
-                            {['Waktu','Sumber','Brand','Customer Baru','Order Baru','Journey Baru','Voucher Baru','Segment Baru'].map(h => (
-                              <th key={h} style={{ textAlign:'left', padding:'6px 10px', color:MP.textMuted, fontWeight:600, borderBottom:'1px solid '+MP.border, whiteSpace:'nowrap' }}>{h}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {csImportLog.map(r => (
-                            <tr key={r.id}>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border, whiteSpace:'nowrap' }}>{r.imported_at}</td>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.source_label}</td>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.brands}</td>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.customers_new}</td>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.orders_new}</td>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.journey_new}</td>
-                              {/* NULL means the import predates voucher support, which is a
-                                  different statement from "carried no vouchers" — so it is
-                                  never rendered as 0. */}
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.vouchers_new ?? '—'}</td>
-                              <td style={{ padding:'6px 10px', borderBottom:'1px solid '+MP.border }}>{r.segments_new ?? '—'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-              {csMessages.map((m, i) => (
-                <div key={i} style={{ marginTop:i ? 8 : 14, padding:'9px 12px', borderRadius:7, fontSize:12.5,
-                  background: m.tone === 'error' ? '#FEF2F2' : '#ECFDF5',
-                  border: '1px solid ' + (m.tone === 'error' ? '#FECACA' : '#A7F3D0'),
-                  color: m.tone === 'error' ? '#B91C1C' : '#047857' }}>
-                  {m.text}
-                </div>
-              ))}
             </Card>
           )}
 
@@ -697,8 +512,8 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
               <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:14 }}>
                 <div style={{ width:28, height:28, borderRadius:7, background:MP.accentSoftBg, color:MP.accent, display:'flex', alignItems:'center', justifyContent:'center' }}>{Icon.db(14)}</div>
                 <div style={{ display:'flex', flexDirection:'column', lineHeight:1.2 }}>
-                  <span style={{ fontSize:13, fontWeight:600 }}>Local database</span>
-                  <span style={{ fontSize:11.5, color:MP.textMuted }}>SQLite · offline-first storage</span>
+                  <span style={{ fontSize:13, fontWeight:600 }}>Database Server</span>
+                  <span style={{ fontSize:11.5, color:MP.textMuted }}>PostgreSQL · centralized web storage</span>
                 </div>
                 <span style={{ marginLeft:'auto', display:'inline-flex', alignItems:'center', gap:6, fontSize:11.5, color:MP.accent, fontWeight:500 }}>
                   <span style={{ width:6, height:6, borderRadius:3, background:MP.accent }} />Healthy
@@ -706,7 +521,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
               </div>
               <div style={{ display:'grid', gridTemplateColumns:'repeat(5, 1fr)', gap:16 }}>
                 {[
-                  { label:'File path',       value:dbInfo.path,                                          small:true },
+                  { label:'Database',        value:dbInfo.path,                                          small:true },
                   { label:'Size',            value:formatBytes(dbInfo.size||0) },
                   { label:'Last import',     value:dbInfo.lastImport ? dbInfo.lastImport.slice(0,16) : 'Never' },
                   { label:'Total customers', value:(dbInfo.totalCustomers||0).toLocaleString('id-ID') },
@@ -722,34 +537,6 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
                 <Button variant="secondary" size="sm" onClick={recalcRfm} disabled={recalcLoading}>
                   {recalcLoading ? <Spinner size={13} /> : 'Recalculate RFM'}
                 </Button>
-                {(isAdmin || user?.role === 'Staff') && (
-                  <>
-                    <div style={{ width:1, height:20, background:MP.border }} />
-                    <Button variant="secondary" size="sm" disabled={backupLoading} onClick={handleBackup}
-                      icon={<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M3 11v2.5A1.5 1.5 0 0 0 4.5 15h7a1.5 1.5 0 0 0 1.5-1.5V11M8 1v8M8 9l-2.5-2.5M8 9l2.5-2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>}>
-                      {backupLoading ? 'Menyimpan…' : 'Backup Database'}
-                    </Button>
-                    {restoreConfirm ? (
-                      <div style={{ display:'flex', alignItems:'center', gap:7, padding:'6px 10px', background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:7, fontSize:12 }}>
-                        <span style={{ color:'#B91C1C', fontWeight:500 }}>Restore akan mengganti SEMUA data yang ada. Lanjutkan?</span>
-                        <button onClick={handleRestore} disabled={restoreLoading}
-                          style={{ padding:'4px 10px', borderRadius:5, border:'none', background:'#B91C1C', color:'#fff', fontSize:12, fontWeight:500, cursor:'pointer' }}>
-                          {restoreLoading ? 'Memproses…' : 'Lanjutkan'}
-                        </button>
-                        <button onClick={() => setRestoreConfirm(false)}
-                          style={{ padding:'4px 8px', borderRadius:5, border:'1px solid #FECACA', background:'#fff', fontSize:12, color:'#B91C1C', cursor:'pointer' }}>
-                          Batal
-                        </button>
-                      </div>
-                    ) : (
-                      <Button variant="secondary" size="sm" disabled={restoreLoading}
-                        icon={<svg width="13" height="13" viewBox="0 0 16 16" fill="none"><path d="M13 5v-2.5A1.5 1.5 0 0 0 11.5 1h-7A1.5 1.5 0 0 0 3 2.5V5M8 15V7M8 7l-2.5 2.5M8 7l2.5 2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-                        onClick={() => setRestoreConfirm(true)}>
-                        Restore Database
-                      </Button>
-                    )}
-                  </>
-                )}
               </div>
             </Card>
           )}
@@ -861,7 +648,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
               <div style={{ width:32, height:32, borderRadius:8, background:MP.accentSoftBg, color:MP.accent, display:'flex', alignItems:'center', justifyContent:'center' }}>{Icon.user(15)}</div>
               <div style={{ flex:1, display:'flex', flexDirection:'column', lineHeight:1.3 }}>
                 <span style={{ fontSize:14, fontWeight:600 }}>{editUser ? 'Edit user' : 'Add user'}</span>
-                <span style={{ fontSize:11.5, color:MP.textMuted }}>Account on this device.</span>
+                <span style={{ fontSize:11.5, color:MP.textMuted }}>Akun pengguna MarketPulse Web.</span>
               </div>
               <span style={{ color:MP.textMuted, cursor:'pointer' }} onClick={() => { setShowAddModal(false); setEditUser(null) }}>{Icon.x(14)}</span>
             </div>
@@ -884,7 +671,8 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
                   style={{ height:36, border:'1px solid '+MP.border, borderRadius:7, padding:'0 10px', fontSize:13, fontFamily:MP.sans, outline:'none', background:'#fff', color:MP.textPrimary }}>
                   <option value="Admin">Admin</option>
                   <option value="Staff">Staff</option>
-                  <option value="Viewer">Viewer</option>
+                  <option value="CS">CS</option>
+                  <option value="Purchasing">Purchasing</option>
                 </select>
               </label>
               {formError && <div style={{ background:'#FEF2F2', border:'1px solid #FECACA', borderRadius:7, padding:'8px 12px', fontSize:12.5, color:'#B91C1C' }}>{formError}</div>}
