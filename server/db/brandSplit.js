@@ -269,6 +269,7 @@ async function refreshDerived() {
 }
 
 module.exports = {
+  PRODUCT_BRAND_SQL,
   brandFromProductName,
   checkUploadBrand,
   migrateCustomerIdentity,
