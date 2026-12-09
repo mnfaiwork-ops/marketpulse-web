@@ -307,3 +307,9 @@ test('migrateCustomerIdentity moves a database keyed by username alone', async (
     client.release()
   }
 })
+
+test('concurrent CLTV refreshes queue up instead of deadlocking', async () => {
+  const cltvEngine = require('../server/db/cltvEngine')
+  const results = await Promise.all([1, 2, 3, 4].map(() => cltvEngine.refreshCltvSafely()))
+  for (const r of results) assert.equal(r.error, undefined, r.error)
+})
