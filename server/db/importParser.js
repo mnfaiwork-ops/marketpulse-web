@@ -4,6 +4,7 @@ const { getMap, REQUIRED_FIELDS } = require('./columnMappings')
 const { anonUsername } = require('./anonCustomers')
 const productDim = require('./productDim')
 const retentionLedger = require('./retentionLedger')
+const brandSplit = require('./brandSplit')
 
 const BATCH_SIZE = 500
 
@@ -230,7 +231,7 @@ async function batchUpsertCustomers(client, customerList, marketplace, brand) {
     const { rows } = await client.query(`
       INSERT INTO customers (username, recipient_name, phone, city, province, marketplace, brand)
       VALUES ${placeholders.join(', ')}
-      ON CONFLICT (username) DO UPDATE SET
+      ON CONFLICT (username, marketplace, brand) DO UPDATE SET
         recipient_name = EXCLUDED.recipient_name,
         phone          = EXCLUDED.phone,
         city           = EXCLUDED.city,
@@ -412,6 +413,11 @@ async function parseAndInsert(filePath, brand) {
 
   const { rows, marketplace } = parsed
 
+  // Every row of the file is filed under the brand picked on the upload
+  // screen, so a file of the other brand would mix the two.
+  const brandCheck = brandSplit.checkUploadBrand(rows, brand)
+  if (!brandCheck.ok) return { error: brandCheck.error, detectedBrand: brandCheck.detected }
+
   // A blank buyer username would upsert every such row onto one shared
   // customer. See server/db/anonCustomers.js.
   for (const row of rows) {
@@ -576,6 +582,7 @@ async function parsePreview(filePath) {
 
   return {
     marketplace,
+    detectedBrand: brandSplit.checkUploadBrand(rows, '').detected,
     rowCount: rows.length,
     completedCount: rows.filter(r => r.status === 'Selesai').length,
     dateStart: dates[0] || null,

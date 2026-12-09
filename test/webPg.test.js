@@ -189,3 +189,121 @@ test('import, CRM queries, CLTV, onboarding, segments, and Purchasing isolation 
     assert.equal(r.status, 403, `Purchasing must get 403 on ${ch}, got ${r.status}`)
   }
 })
+
+test('a buyer of both brands gets one customer per brand, and a file of the other brand is refused', async () => {
+  const { ops } = require('../server/ops')
+  const pool = getPool()
+  const d1 = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)
+  const today = new Date().toISOString().slice(0, 10)
+
+  // buyer_rahasia already bought Amura in the first test.
+  const reglowPath = path.join(os.tmpdir(), `mp-pg-reglow-${Date.now()}.xlsx`)
+  makeShopeeXlsx(reglowPath, [
+    { order_id: 'SP-2001', status: 'Selesai', order_date: `${d1} 09:00`, delivered_date: `${today} 10:00`, amount: '150.000', product_name: 'Reglow Combo Serum & Night Cream', sku: 'RG-CS-01', username: 'buyer_rahasia' },
+  ])
+
+  const wrong = await ops['import:parseAndInsert'](reglowPath, 'Amura')
+  assert.match(wrong.error, /produk Reglow/)
+  assert.equal((await pool.query("SELECT COUNT(*)::int AS n FROM orders WHERE order_id = 'SP-2001'")).rows[0].n, 0)
+
+  const preview = await ops['import:parsePreview'](reglowPath)
+  assert.equal(preview.detectedBrand, 'Reglow')
+
+  const ok = await ops['import:parseAndInsert'](reglowPath, 'Reglow')
+  fs.unlinkSync(reglowPath)
+  assert.equal(ok.error, undefined)
+  assert.equal(ok.added, 1)
+
+  const { rows: custs } = await pool.query(
+    "SELECT brand, total_orders FROM customers WHERE username = 'buyer_rahasia' ORDER BY brand"
+  )
+  assert.deepEqual(custs.map(c => c.brand), ['Amura', 'Reglow'])
+  assert.equal(custs[1].total_orders, 1)
+
+  await ops['rfm:recalculateAll']()
+  const { rows: mixed } = await pool.query(`
+    SELECT COUNT(*)::int AS n FROM onboarding_journey j
+    JOIN orders o ON o.order_id = j.order_id JOIN customers c ON c.id = j.customer_id
+    WHERE c.brand IS DISTINCT FROM o.brand OR c.marketplace IS DISTINCT FROM o.marketplace
+  `)
+  assert.equal(mixed[0].n, 0)
+  const { rows: active } = await pool.query(`
+    SELECT c.brand FROM onboarding_journey j JOIN customers c ON c.id = j.customer_id
+    WHERE c.username = 'buyer_rahasia' AND j.journey_status = 'Active' ORDER BY c.brand
+  `)
+  assert.deepEqual(active.map(r => r.brand), ['Amura', 'Reglow'])
+})
+
+test('migrateCustomerIdentity moves a database keyed by username alone', async () => {
+  const brandSplit = require('../server/db/brandSplit')
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('TRUNCATE customers CASCADE')
+    await client.query('ALTER TABLE customers DROP CONSTRAINT customers_identity_key')
+    await client.query('ALTER TABLE customers ADD CONSTRAINT customers_username_key UNIQUE (username)')
+    const pid = async (name) => (await client.query(
+      'INSERT INTO products_dim (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id', [name]
+    )).rows[0].id
+    const amura = await pid('Amura Vibrant Plus Gold Serum')
+    const reglow = await pid('Reglow Combo Serum & Night Cream')
+    const cid = (await client.query(`
+      INSERT INTO customers (username, marketplace, brand, followup_status)
+      VALUES ('dual_buyer', 'Shopee', 'Amura', 'Sudah Respon') RETURNING id
+    `)).rows[0].id
+    const order = (id, brand, product, day) => client.query(`
+      INSERT INTO orders (order_id, customer_id, order_date, delivered_date, amount, status, product_id, marketplace, brand)
+      VALUES ($1, $2, $3, $3, 100000, 'Selesai', $4, 'Shopee', $5)
+    `, [id, cid, day, product, brand])
+    await order('MIG-A1', 'Amura', amura, '2026-11-01 10:00')
+    await order('MIG-R1', 'Reglow', reglow, '2026-11-20 10:00')
+    await order('MIG-M1', 'Reglow', amura, '2026-11-05 10:00') // uploaded under the wrong brand
+    await client.query(`
+      INSERT INTO onboarding_journey (customer_id, order_id, delivered_date, journey_status, graduated_reason)
+      VALUES ($1, 'MIG-A1', '2026-11-01', 'Graduated', 'superseded_by_new_order'),
+             ($1, 'MIG-R1', '2026-11-20', 'Active', NULL)
+    `, [cid])
+    const jR = (await client.query("SELECT id FROM onboarding_journey WHERE order_id = 'MIG-R1'")).rows[0].id
+    await client.query(`
+      INSERT INTO contact_log (customer_id, source, checkpoint, status, contacted_at, journey_id)
+      VALUES ($1, 'onboarding', 1, 'Sent', '2026-11-21 10:00:00', $2)
+    `, [cid, jR])
+
+    const report = await brandSplit.migrateCustomerIdentity(client)
+    assert.equal(report.customersSplit >= 1, true)
+
+    const { rows } = await client.query(`
+      SELECT o.order_id, o.brand, c.brand AS customer_brand, c.followup_status
+      FROM orders o JOIN customers c ON c.id = o.customer_id
+      WHERE o.order_id LIKE 'MIG-%' ORDER BY o.order_id
+    `)
+    assert.deepEqual(rows.map(r => [r.order_id, r.brand, r.customer_brand]), [
+      ['MIG-A1', 'Amura', 'Amura'], ['MIG-M1', 'Amura', 'Amura'], ['MIG-R1', 'Reglow', 'Reglow'],
+    ])
+    assert.equal(rows[0].followup_status, 'Sudah Respon')
+
+    const { rows: journeys } = await client.query(`
+      SELECT j.order_id, j.journey_status, c.brand FROM onboarding_journey j
+      JOIN customers c ON c.id = j.customer_id WHERE j.order_id LIKE 'MIG-%' ORDER BY j.order_id
+    `)
+    assert.deepEqual(journeys.map(j => [j.order_id, j.journey_status, j.brand]), [
+      ['MIG-A1', 'Active', 'Amura'], ['MIG-R1', 'Active', 'Reglow'],
+    ])
+    const log = (await client.query('SELECT c.brand FROM contact_log l JOIN customers c ON c.id = l.customer_id WHERE l.journey_id = $1', [jR])).rows[0]
+    assert.equal(log.brand, 'Reglow')
+
+    const { rows: totals } = await client.query(
+      "SELECT brand, total_orders FROM customers WHERE username = 'dual_buyer' ORDER BY brand"
+    )
+    assert.deepEqual(totals.map(t => [t.brand, t.total_orders]), [['Amura', 2], ['Reglow', 1]])
+
+    const keys = (await client.query(
+      "SELECT conname FROM pg_constraint WHERE conrelid = 'customers'::regclass AND contype = 'u'"
+    )).rows.map(r => r.conname)
+    assert.deepEqual(keys, ['customers_identity_key'])
+    assert.equal(await brandSplit.migrateCustomerIdentity(client), null)
+  } finally {
+    await client.query('ROLLBACK')
+    client.release()
+  }
+})

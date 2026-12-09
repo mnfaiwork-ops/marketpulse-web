@@ -49,35 +49,33 @@ function addDays(dateStr, days) {
 // and inserts the new cycle.
 async function enrollCustomers(db) {
   const exec = async (client) => {
+    // NOT IN (subquery) is not hashed for a table this size and turns into a
+    // linear scan per order, so this uses anti-joins and one MAX per customer.
     const { rows: candidates } = await client.query(`
-      SELECT o.customer_id, o.order_id AS order_ref, o.delivered_date, o.order_date,
+      WITH last_journey AS (
+        SELECT oj.customer_id, MAX(COALESCE(jo.delivered_date, jo.order_date)) AS last_at
+        FROM onboarding_journey oj
+        JOIN orders jo ON jo.order_id = oj.order_id
+        GROUP BY oj.customer_id
+      ),
+      latest AS (
+        SELECT DISTINCT ON (o.customer_id)
+               o.customer_id, o.order_id, o.delivered_date, o.order_date
+        FROM orders o
+        LEFT JOIN last_journey lj ON lj.customer_id = o.customer_id
+        WHERE o.status = 'Selesai'
+          AND o.customer_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM onboarding_journey j WHERE j.order_id = o.order_id)
+          AND (lj.last_at IS NULL OR COALESCE(o.delivered_date, o.order_date) > lj.last_at)
+        ORDER BY o.customer_id, COALESCE(o.delivered_date, o.order_date) DESC NULLS LAST, o.id DESC
+      )
+      SELECT l.customer_id, l.order_id AS order_ref, l.delivered_date, l.order_date,
              c.total_orders,
-             (SELECT r.segment FROM rfm_scores r WHERE r.customer_id = o.customer_id) AS rfm_segment,
-             NOT EXISTS (SELECT 1 FROM onboarding_journey oj WHERE oj.customer_id = o.customer_id) AS is_first_cycle
-      FROM orders o
-      JOIN customers c ON c.id = o.customer_id
-      WHERE o.status = 'Selesai'
-        AND o.order_id NOT IN (SELECT order_id FROM onboarding_journey WHERE order_id IS NOT NULL)
-        AND NOT EXISTS (
-          SELECT 1 FROM onboarding_journey oj
-          JOIN orders oj_o ON oj_o.order_id = oj.order_id
-          WHERE oj.customer_id = o.customer_id
-            AND COALESCE(oj_o.delivered_date, oj_o.order_date) >= COALESCE(o.delivered_date, o.order_date)
-        )
-        AND o.id = (
-          SELECT o2.id FROM orders o2
-          WHERE o2.customer_id = o.customer_id
-            AND o2.status = 'Selesai'
-            AND o2.order_id NOT IN (SELECT order_id FROM onboarding_journey WHERE order_id IS NOT NULL)
-            AND NOT EXISTS (
-              SELECT 1 FROM onboarding_journey oj
-              JOIN orders oj_o ON oj_o.order_id = oj.order_id
-              WHERE oj.customer_id = o2.customer_id
-                AND COALESCE(oj_o.delivered_date, oj_o.order_date) >= COALESCE(o2.delivered_date, o2.order_date)
-            )
-          ORDER BY COALESCE(o2.delivered_date, o2.order_date) DESC, o2.id DESC
-          LIMIT 1
-        )
+             r.segment AS rfm_segment,
+             NOT EXISTS (SELECT 1 FROM onboarding_journey oj WHERE oj.customer_id = l.customer_id) AS is_first_cycle
+      FROM latest l
+      JOIN customers c ON c.id = l.customer_id
+      LEFT JOIN rfm_scores r ON r.customer_id = l.customer_id
     `)
 
     let enrolled = 0
