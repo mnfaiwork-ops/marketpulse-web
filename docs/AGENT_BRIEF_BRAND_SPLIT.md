@@ -1,14 +1,260 @@
-# Brief agent: deploy fix brand split MarketPulse Web
+# MarketPulse Web: impor data Desktop ke server live, sekaligus fix brand split
 
-Brief ini untuk agent (Claude Code atau sejenisnya) yang menjalankan deploy di server tim IT. Isinya lengkap: latar belakang bug, apa yang diubah, hasil uji, langkah deploy, verifikasi, rollback, dan format laporan. Jalankan langkahnya berurutan. Berhenti dan lapor ke manusia kalau ada hasil cek yang tidak sesuai.
+- Untuk: agent Tim IT
+- Dari: Fai (pemilik aplikasi)
+- Tanggal: 9 Desember 2026
+- App: `https://mp.sinergisuperapp.com` (sudah deploy dan jalan, database masih kosong)
+- Repo: `git@github.com:mnfaiwork-ops/marketpulse-web.git`, branch `main`, wajib berisi commit `59acd83`
 
-## Konteks
-
-- Repo: `git@github.com:mnfaiwork-ops/marketpulse-web.git`, branch `main`. Fix ada di merge commit `59acd83` (PR #1).
-- Stack: Express + React (Vite) + PostgreSQL 18. Service systemd `marketpulse-web`, port 3100. Kode di `/opt/marketpulse-web/app`, dijalankan oleh user `marketpulse`, env di `/opt/marketpulse-web/app/.env` (`DATABASE_URL`).
-- Panduan deploy umum: `docs/DEPLOY.md`.
+Brief ini menggantikan brief 8 Des ("Brief import data desktop ke server live"), yang belum sempat dijalankan. Semua langkah ada di file ini. Jalankan berurutan dan berhenti kalau satu langkah tidak sesuai kriteria.
 
 ## Latar belakang
+
+MarketPulse Web sudah online, tapi database-nya masih kosong (hanya akun bawaan). Data tim CS ada di MarketPulse Desktop (SQLite). Fai sudah mengirim backup database desktop lewat Google Drive. Tugas IT: impor file itu ke database PostgreSQL app yang sedang live, memakai skrip yang ada di repo.
+
+Skrip impor mengosongkan dulu tabel data utama, termasuk `users`, lalu mengisinya dari file desktop. Semua yang sudah dibuat di web (akun, API key, to-do CRM, data uji) akan hilang. Fai sudah setuju dengan ini.
+
+Bedanya dengan brief 8 Des: kode di `main` sekarang membawa fix untuk bug data Amura dan Reglow yang tercampur (detail di Lampiran A). Saat impor, skrip juga memecah customer per brand. Akibatnya jumlah `customers` di web lebih banyak dari file desktop, dan itu memang diharapkan. Angka acuan di Step 5 sudah memperhitungkan ini.
+
+---
+
+## 1. Aturan
+
+1. Jangan mencetak, menyalin, atau mengirim isi `.env`, password DB, `SESSION_SECRET`, API key, atau password file 7z.
+2. Jalankan `node` dan `npm` sebagai user yang menjalankan service app, tidak sebagai `root`.
+3. Jangan `git commit` atau `git push` dari server.
+4. Ambil backup database yang sekarang (Step 2) sebelum impor. Jangan lanjut kalau backup gagal.
+5. `npm run db:migrate-sqlite` dijalankan sekali saja, di Step 4, saat service dihentikan. Jangan pernah dijalankan lagi setelah tim mulai memakai web, karena skrip itu mengosongkan seluruh data.
+6. File 7z dan hasil ekstraknya berisi data pribadi seluruh customer (nama, nomor HP, alamat). Jangan diteruskan ke orang lain. Hapus salinan di laptop IT setelah file sampai di server.
+7. Kalau satu langkah tidak sesuai kriteria, berhenti dan laporkan ke Fai sebelum lanjut.
+8. Jangan ubah kode aplikasi, schema, atau data secara manual untuk "membetulkan" hasil cek yang gagal. Lapor saja.
+9. Jangan mengubah app lain di server yang sama. Tidak boleh ada restart PostgreSQL.
+
+---
+
+## 2. File dari Fai
+
+- Nama: `MarketPulse_Backup_20261208_154702.7z` (178 MB)
+- Lokasi: https://drive.google.com/file/d/14x_nypKcRohAMYpHmvTFDYuTQpHJtq65/view (akses hanya Fai dan Tim IT)
+- SHA-256: `d577b71f411f5682d3c6f9562005c43754d59cabfcf99e69aa433f2f22088ff6`
+- Isi: database SQLite MarketPulse Desktop per 8 Des 2026 15:47, sekitar 1,6 GB setelah diekstrak. Kalau 7z meminta password, minta ke Fai lewat WA.
+
+---
+
+## 3. Langkah (urut, berhenti kalau ada yang gagal)
+
+Isi dulu variabel ini sesuai server (Tim IT yang tahu nilainya):
+
+```bash
+APP=/path/ke/marketpulse-web        # folder app yang berisi .env
+SVC=nama-service-systemd             # service yang menjalankan app
+APPUSER=user-app                     # user Linux pemilik/penjalan app
+PGDB=nama-database                   # database PostgreSQL app
+IMP=/var/lib/marketpulse-import      # folder kerja sementara
+```
+
+### Step 1: Pre-flight dan update kode
+
+```bash
+cd "$APP" && sudo -u "$APPUSER" git log -1 --oneline
+sudo -u "$APPUSER" git merge-base --is-ancestor 59acd83 HEAD && echo "fix brand split ada" || echo "PERLU UPDATE"
+sqlite3 --version; 7z i | head -3
+df -h "$APP" /var/lib/postgresql
+free -h
+sudo -u postgres psql -d "$PGDB" -Atc "SELECT 'users', count(*) FROM users UNION ALL SELECT 'orders', count(*) FROM orders;"
+```
+
+Kalau tercetak `PERLU UPDATE`, update kode dulu, lalu ulangi cek `merge-base` sampai tercetak `fix brand split ada`:
+
+```bash
+cd "$APP"
+sudo -u "$APPUSER" git pull --ff-only
+sudo -u "$APPUSER" -H npm ci
+sudo -u "$APPUSER" -H npm run build
+```
+
+Kriteria:
+
+- `merge-base` mencetak `fix brand split ada`. Tanpa commit ini, data Amura dan Reglow akan tercampur lagi.
+- `sqlite3` dan `7z` tersedia. Kalau belum: `sudo apt-get install -y sqlite3 p7zip-full`.
+- Disk kosong minimal 6 GB (file 7z + ekstrak 1,6 GB + database sekitar 1,3 GB + backup).
+- `orders` masih 0 atau hanya data uji. Kalau sudah ada data asli di web, berhenti dan tanya Fai.
+
+### Step 2: Backup database yang sekarang
+
+```bash
+sudo install -d -o postgres -g postgres -m 700 /var/backups/marketpulse
+sudo -u postgres pg_dump -Fc -d "$PGDB" -f /var/backups/marketpulse/pre-import-$(date +%F-%H%M).dump
+sudo ls -lh /var/backups/marketpulse
+```
+
+### Step 3: Kirim, cek, dan ekstrak file
+
+Unduh dari Drive ke laptop IT, lalu kirim ke home user IT di server (bukan ke `/tmp`):
+
+```bash
+scp MarketPulse_Backup_20261208_154702.7z <user-it>@<server>:~/
+```
+
+Di server:
+
+```bash
+sudo install -d -o "$APPUSER" -g "$APPUSER" -m 700 "$IMP"
+sudo mv ~/MarketPulse_Backup_20261208_154702.7z "$IMP/"
+sudo chown "$APPUSER:$APPUSER" "$IMP/MarketPulse_Backup_20261208_154702.7z"
+
+# hash harus sama persis dengan bagian 2
+sudo -u "$APPUSER" sha256sum "$IMP/MarketPulse_Backup_20261208_154702.7z"
+
+sudo -u "$APPUSER" 7z x "$IMP/MarketPulse_Backup_20261208_154702.7z" -o"$IMP"
+DB=$(sudo find "$IMP" -name '*.db' | head -1); echo "$DB"
+sudo -u "$APPUSER" sqlite3 -readonly "$DB" "PRAGMA quick_check;"     # harus: ok
+```
+
+### Step 4: Impor
+
+```bash
+sudo systemctl stop "$SVC"
+cd "$APP"
+sudo -u "$APPUSER" -H npm run db:migrate-sqlite -- "$DB" 2>&1 | sudo tee "$IMP/import.log"
+sudo -u "$APPUSER" -H npm run db:init
+sudo systemctl start "$SVC"
+sleep 3; sudo journalctl -u "$SVC" -n 20 --no-pager           # tanpa error
+```
+
+- Skrip membaca koneksi database dari `$APP/.env`, jadi harus dijalankan dari folder app.
+- Jalankan di dalam `tmux` atau `screen` supaya tidak putus kalau SSH terputus. Jangan dihentikan di tengah jalan. Di laptop Fai, impor file yang sama butuh sekitar 3 menit 40 detik, termasuk split dan hitung ulang.
+- Impor berjalan dalam satu transaksi. Kalau gagal, database kembali seperti sebelum impor. Nyalakan lagi service (`sudo systemctl start "$SVC"`) dan laporkan baris error terakhir ke Fai.
+- `db:init` tidak boleh mencetak `Customers now keyed by ...`, karena split sudah jalan saat impor. Kalau baris itu muncul, kode di server belum berisi commit `59acd83`. Laporkan.
+
+Log impor harus memuat baris berikut. Angka ini hasil uji impor file yang sama di laptop Fai, jadi di server harus sama persis:
+
+```
+customers split per brand: {
+  ordersRelabeled: 1034,
+  customersRehomed: 609,
+  customersSplit: 20121,
+  customersCreated: 20121,
+  ordersMoved: 43344,
+  journeysMoved: 23210,
+  contactsMoved: 2268,
+  journeysReactivated: 0
+}
+```
+
+Akhir log: `Migration complete` lalu `Done.`
+
+### Step 5: Cek jumlah data
+
+```bash
+sudo -u postgres psql -d "$PGDB" -Atc "SELECT 'users', count(*) FROM users UNION ALL SELECT 'customers', count(*) FROM customers UNION ALL SELECT 'orders', count(*) FROM orders UNION ALL SELECT 'order_items', count(*) FROM order_items UNION ALL SELECT 'onboarding_journey', count(*) FROM onboarding_journey UNION ALL SELECT 'segments', count(*) FROM segments UNION ALL SELECT 'contact_log', count(*) FROM contact_log;"
+sudo -u postgres psql -d "$PGDB" -Atc "SELECT max(order_date) FROM orders;"
+sudo -u postgres psql -d "$PGDB" -Atc "SELECT username, role FROM users ORDER BY id;"
+```
+
+Angka acuan (dari uji impor file yang sama di laptop Fai, kode `main` dengan fix brand split):
+
+| Tabel | Jumlah |
+|---|---|
+| `users` | 4: `mnfai` (Admin), `kiki` (Staff), `aeni` (Staff), `purchasing` (Purchasing) |
+| `customers` | 555.005 (534.884 di file desktop, ditambah 20.121 hasil split per brand) |
+| `orders` | 907.857 |
+| `order_items` | 921.322 |
+| `onboarding_journey` | 542.740 |
+| `segments` | 22 |
+| `contact_log` | 39.298 |
+| `max(order_date)` | `2026-12-08 08:03` |
+
+Kalau ada yang berbeda, laporkan ke Fai sebelum lanjut.
+
+### Step 6: Cek data Amura dan Reglow sudah terpisah
+
+```bash
+sudo -u postgres psql -d "$PGDB" -At <<'SQL'
+SELECT 'keys', string_agg(conname, ',') FROM pg_constraint
+ WHERE conrelid = 'customers'::regclass AND contype = 'u';
+SELECT 'order_mismatch', COUNT(*) FROM orders o JOIN customers c ON c.id = o.customer_id
+ WHERE c.brand IS DISTINCT FROM o.brand OR c.marketplace IS DISTINCT FROM o.marketplace;
+SELECT 'journey_mismatch', COUNT(*) FROM onboarding_journey j JOIN orders o ON o.order_id = j.order_id
+  JOIN customers c ON c.id = j.customer_id WHERE c.brand IS DISTINCT FROM o.brand;
+SELECT 'multi_active', COUNT(*) FROM (SELECT customer_id FROM onboarding_journey
+ WHERE journey_status = 'Active' GROUP BY 1 HAVING COUNT(*) > 1) x;
+SELECT 'rfm_missing', COUNT(*) FROM customers c
+ WHERE c.total_orders > 0 AND NOT EXISTS (SELECT 1 FROM rfm_scores r WHERE r.customer_id = c.id);
+SQL
+```
+
+| Baris | Harus |
+|---|---|
+| `keys` | `customers_identity_key` saja |
+| `order_mismatch` | `0` |
+| `journey_mismatch` | `0` |
+| `multi_active` | `0` |
+| `rfm_missing` | `0` |
+
+Kalau server memakai role read-only terpisah untuk fitur query API/MCP, cek role itu masih bisa membaca tabel `orders` dan tetap tidak bisa membaca `users`, `remember_tokens`, `api_keys`.
+
+### Step 7: Bersihkan
+
+Setelah angka cocok, hapus hasil ekstrak. File 7z disimpan sampai Fai konfirmasi data di web sudah benar.
+
+```bash
+sudo find "$IMP" -name '*.db*' -delete
+sudo ls -l "$IMP"
+```
+
+### Step 8: Cek dari luar
+
+```bash
+curl -s -o /dev/null -w "halaman utama (200): %{http_code}\n" https://mp.sinergisuperapp.com/
+curl -s -w "  <- health (200)\n" https://mp.sinergisuperapp.com/api/health
+systemctl show "$SVC" -p MemoryCurrent
+df -h /var/lib/postgresql
+```
+
+Kalau agent punya akses browser, uji juga dari UI (kalau tidak, Fai yang mengujinya):
+
+- Login sebagai Admin, buka Follow Up Existing, filter Brand = Amura. Tidak boleh ada customer dengan produk terakhir Reglow, dan sebaliknya.
+- Buka Upload Data, pilih brand Amura, lalu pilih file export Shopee yang isinya produk Reglow. Brand di dialog konfirmasi harus otomatis berubah ke Reglow. Pakai file yang sudah pernah diimport, supaya order duplikat dilewati.
+
+---
+
+## 4. Rollback
+
+Kalau data di web ternyata salah, kembalikan database ke backup Step 2:
+
+```bash
+sudo systemctl stop "$SVC"
+sudo -u postgres pg_restore --clean --if-exists --no-owner --role=<role-db-app> -d "$PGDB" /var/backups/marketpulse/pre-import-<tanggal>.dump
+sudo systemctl start "$SVC"
+```
+
+Tim CS tetap bisa memakai MarketPulse Desktop. Data di desktop tidak diubah oleh proses ini.
+
+---
+
+## 5. Dampak ke tim CS (untuk diteruskan Fai)
+
+- Pembeli dua brand muncul dua kali di daftar customer, sekali di Amura dan sekali di Reglow. Perilaku ini disengaja.
+- `followup_status`, catatan follow-up, dan log kontak yang tidak terikat journey tetap di baris customer lama, yaitu brand yang dulu tercatat di customer itu. Baris brand kedua mulai dengan status follow-up kosong.
+- Upload dengan dropdown brand yang salah sekarang ditolak dengan pesan seperti `File ini berisi produk Reglow (812 dari 950 baris), tapi brand yang dipilih Amura. Pilih brand Reglow lalu upload ulang.`
+
+---
+
+## 6. Format laporan balik ke Fai
+
+Mohon balas ringkas:
+
+1. Hasil Step 1 (commit, hasil `merge-base`, versi `sqlite3` dan `7z`, disk, jumlah `users`/`orders` sebelum impor).
+2. Nama dan ukuran file backup Step 2.
+3. Hash cocok atau tidak, hasil `quick_check`, baris `customers split per brand: ...`, dan 2 baris terakhir log impor.
+4. Hasil Step 5 dibanding angka acuan.
+5. Semua baris hasil Step 6.
+6. Hasil Step 8 (kode HTTP, memori service, sisa disk, uji UI kalau ada) dan error di log service kalau ada.
+
+---
+
+## Lampiran A: detail fix brand split
 
 ### Gejala
 
@@ -87,161 +333,21 @@ Migrasi ini idempoten. Kalau `customers_identity_key` sudah ada dan kunci lama s
 
 Semua tes lolos (`npm test`, 12/12).
 
-### Dampak ke tim CS
+## Lampiran B: update kode setelah web dipakai tim
 
-Sampaikan poin ini ke manusia di laporan akhir supaya diteruskan ke CS:
-
-- Pembeli dua brand muncul dua kali di daftar customer, sekali di Amura dan sekali di Reglow. Perilaku ini disengaja.
-- `followup_status`, catatan follow-up, dan log kontak yang tidak terikat journey tetap di baris customer lama, yaitu brand yang dulu tercatat di customer itu. Baris brand kedua mulai dengan status follow-up kosong.
-- Upload dengan dropdown brand yang salah sekarang ditolak dengan pesan di atas.
-
-## Larangan
-
-- Jangan jalankan `npm run db:migrate-sqlite` di server yang sudah dipakai tim. Skrip itu meng-`TRUNCATE` semua data dan menimpanya dengan isi SQLite. Skrip ini hanya untuk go-live pertama (skenario A).
-- Jangan migrasi tanpa backup `pg_dump` yang sudah dicek ukurannya.
-- Jangan ubah kode aplikasi, schema, atau data secara manual untuk "membetulkan" hasil cek yang gagal. Lapor saja.
-- Jangan commit atau tampilkan isi `.env`.
-- Tampilan mobile belum responsif. Itu di luar cakupan brief ini.
-
-## Langkah 0: tentukan skenario
+Untuk rilis berikutnya. Backup dulu, lalu update:
 
 ```bash
-sudo -u marketpulse bash -c 'set -a; . /opt/marketpulse-web/app/.env; set +a; psql "$DATABASE_URL" -At' <<'SQL'
-SELECT conname FROM pg_constraint WHERE conrelid = 'customers'::regclass AND contype = 'u';
-SQL
+sudo -u postgres pg_dump -Fc -d "$PGDB" -f /var/backups/marketpulse/pre-deploy-$(date +%F-%H%M).dump
+cd "$APP"
+sudo -u "$APPUSER" git pull --ff-only
+sudo -u "$APPUSER" -H npm ci
+sudo -u "$APPUSER" -H npm run build
+sudo -u "$APPUSER" -H npm run db:init     # migrasi schema, idempoten
+sudo systemctl restart "$SVC"
+curl -s https://mp.sinergisuperapp.com/api/health
 ```
 
-| Hasil | Skenario |
-|---|---|
-| Error `relation "customers" does not exist`, atau DB belum dibuat | A: go-live pertama dari MarketPulse Desktop |
-| `customers_username_key` | B: DB sudah jalan dengan kunci lama, perlu migrasi |
-| `customers_identity_key` saja | Migrasi sudah pernah jalan. Lakukan langkah B2, lalu B4 saja |
+Database yang customer-nya masih dikunci `UNIQUE (username)` otomatis dipecah per brand saat `npm run db:init` atau saat server start, sekali saja. Log-nya `Customers now keyed by (username, marketplace, brand): {...}`. Pada 900 ribu order butuh sekitar 1 sampai 2 menit.
 
-## Skenario A: go-live pertama
-
-Ikuti `docs/DEPLOY.md` dari awal. Split sudah termasuk di langkah 3.3 (`npm run db:migrate-sqlite`). Dua hal yang perlu dicek:
-
-- Log langkah 3.3 harus memuat baris `customers split per brand: { ordersRelabeled: …, customersSplit: … }`.
-- Di langkah 3.4, `customers` di PG lebih banyak dari SQLite sebanyak `customersSplit`. Selisih ini normal. Tabel lain harus sama persis, kecuali `users` yang boleh lebih 1.
-
-Setelah itu jalankan langkah B4 untuk verifikasi.
-
-## Skenario B: DB yang sudah berjalan
-
-### B1. Backup
-
-```bash
-sudo -u marketpulse bash -c 'set -a; . /opt/marketpulse-web/app/.env; set +a;
-  pg_dump -Fc "$DATABASE_URL" -f /opt/marketpulse-web/backups/pre-brand-split_$(date +%F_%H%M).dump'
-ls -lh /opt/marketpulse-web/backups/pre-brand-split_*.dump
-```
-
-File dump harus ada dan ukurannya wajar. Pada data 900 ribu order, ukurannya ratusan MB. Kalau ukurannya 0 atau hanya beberapa KB, berhenti.
-
-Catat jumlah baris sebelum migrasi:
-
-```bash
-sudo -u marketpulse bash -c 'set -a; . /opt/marketpulse-web/app/.env; set +a;
-  for t in customers orders onboarding_journey contact_log; do
-    printf "%-20s %s\n" $t $(psql "$DATABASE_URL" -Atc "SELECT COUNT(*) FROM $t"); done'
-```
-
-### B2. Update kode
-
-```bash
-cd /opt/marketpulse-web/app
-sudo -u marketpulse git fetch origin
-sudo -u marketpulse git checkout main
-sudo -u marketpulse git pull --ff-only
-sudo -u marketpulse git log --oneline -1      # harus 59acd83 atau commit setelahnya
-sudo -u marketpulse npm ci
-sudo -u marketpulse npm run build
-```
-
-### B3. Migrasi
-
-```bash
-systemctl stop marketpulse-web
-cd /opt/marketpulse-web/app
-time sudo -u marketpulse npm run db:init
-```
-
-Output yang diharapkan:
-
-```
-Customers now keyed by (username, marketplace, brand): {
-  ordersRelabeled: …, customersRehomed: …, customersSplit: …, customersCreated: …,
-  ordersMoved: …, journeysMoved: …, contactsMoved: …, journeysReactivated: …
-}
-MarketPulse PostgreSQL schema initialized.
-```
-
-Pada data 8 Des (896.464 order), split butuh sekitar 1 sampai 2 menit, lalu hitung ulang data turunan sekitar 45 detik. Angkanya waktu itu: `ordersRelabeled: 1034`, `customersSplit: 19855`, `ordersMoved: 42907`. Data yang lebih baru akan memberi angka sedikit lebih besar.
-
-Baris berbentuk `<nama langkah> after customer split: <pesan>` (misalnya `onboarding enrolment after customer split: ...`) berarti satu langkah hitung ulang gagal. Data split tetap tersimpan. Catat pesannya untuk laporan.
-
-Kalau perintah error sebelum mencetak blok `Customers now keyed by`, transaksi sudah di-rollback dan DB tidak berubah. Berhenti dan lapor.
-
-Lalu start service:
-
-```bash
-systemctl start marketpulse-web
-journalctl -u marketpulse-web -n 30 --no-pager   # harus ada "listening on http://localhost:3100", tanpa error
-curl -s http://localhost:3100/api/health          # {"ok":true}
-```
-
-### B4. Verifikasi
-
-```bash
-sudo -u marketpulse bash -c 'set -a; . /opt/marketpulse-web/app/.env; set +a; psql "$DATABASE_URL" -At' <<'SQL'
-SELECT 'keys', string_agg(conname, ',') FROM pg_constraint
- WHERE conrelid = 'customers'::regclass AND contype = 'u';
-SELECT 'order_mismatch', COUNT(*) FROM orders o JOIN customers c ON c.id = o.customer_id
- WHERE c.brand IS DISTINCT FROM o.brand OR c.marketplace IS DISTINCT FROM o.marketplace;
-SELECT 'journey_mismatch', COUNT(*) FROM onboarding_journey j JOIN orders o ON o.order_id = j.order_id
-  JOIN customers c ON c.id = j.customer_id WHERE c.brand IS DISTINCT FROM o.brand;
-SELECT 'multi_active', COUNT(*) FROM (SELECT customer_id FROM onboarding_journey
- WHERE journey_status = 'Active' GROUP BY 1 HAVING COUNT(*) > 1) x;
-SELECT 'rfm_missing', COUNT(*) FROM customers c
- WHERE c.total_orders > 0 AND NOT EXISTS (SELECT 1 FROM rfm_scores r WHERE r.customer_id = c.id);
-SELECT 'counts', (SELECT COUNT(*) FROM customers), (SELECT COUNT(*) FROM orders),
-       (SELECT COUNT(*) FROM onboarding_journey), (SELECT COUNT(*) FROM contact_log);
-SQL
-```
-
-| Baris | Harus |
-|---|---|
-| `keys` | `customers_identity_key` saja |
-| `order_mismatch` | `0` |
-| `journey_mismatch` | `0` |
-| `multi_active` | `0` |
-| `rfm_missing` | `0` |
-| `counts` | `orders` dan `contact_log` sama dengan B1. `customers` bertambah sebanyak `customersCreated`. `onboarding_journey` boleh bertambah sedikit karena enrolment baru |
-
-Uji guard import dari UI: login sebagai Admin, buka Upload Data, pilih brand Amura, lalu upload file export Shopee yang isinya produk Reglow. Hasil yang benar:
-
-- Brand di dialog konfirmasi otomatis berubah ke Reglow.
-- Kalau dipaksa lewat API dengan brand Amura, import ditolak dengan pesan `File ini berisi produk Reglow (...), tapi brand yang dipilih Amura. Pilih brand Reglow lalu upload ulang.`
-
-Jangan upload file yang belum pernah diimport hanya untuk tes. Pakai file lama, karena order duplikat akan dilewati.
-
-## Rollback
-
-Kode lama memakai `ON CONFLICT (username)` dan tidak jalan di DB yang sudah dipecah. Kalau perlu rollback, kode dan DB harus mundur bersama:
-
-1. Jalankan `systemctl stop marketpulse-web`.
-2. Restore DB: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" /opt/marketpulse-web/backups/pre-brand-split_<waktu>.dump`.
-3. Kembalikan kode: `git checkout 7e6fa96`, lalu `npm ci && npm run build`.
-4. Jalankan `systemctl start marketpulse-web`.
-
-## Laporan ke manusia
-
-Kirim ringkasan dengan isi:
-
-- Skenario (A atau B) dan commit yang terpasang (`git log --oneline -1`).
-- Blok `Customers now keyed by ...` atau `customers split per brand: ...` lengkap.
-- Waktu `db:init` dari `time`.
-- Semua baris hasil B4, plus jumlah baris dari B1.
-- Error atau peringatan apa pun dari log dan `journalctl`.
-- Path file backup.
-- Poin "Dampak ke tim CS" di atas.
+Kode lama memakai `ON CONFLICT (username)` dan tidak jalan di database yang sudah dipecah. Kalau perlu rollback kode ke sebelum `59acd83`, database juga harus di-restore dari backup sebelum split.
