@@ -220,7 +220,7 @@ npm run db:migrate-sqlite -- ~/backups/marketpulse-desktop-final-$(date +%F).db
 
 Skrip ini mengosongkan PostgreSQL **lokal** (`TRUNCATE ... CASCADE`), lalu mengisinya ulang dalam satu transaksi. Data uji di PG lokal, termasuk to-do CRM uji, ikut hilang. Itu memang diharapkan. Kalau gagal di tengah, semua di-rollback.
 
-Di dalam transaksi yang sama, skrip memisahkan customer per brand (lihat [BRAND_SPLIT_FIX.md](BRAND_SPLIT_FIX.md)):
+Di dalam transaksi yang sama, skrip memisahkan customer per brand (lihat [AGENT_BRIEF_BRAND_SPLIT.md](AGENT_BRIEF_BRAND_SPLIT.md)):
 
 - order yang produknya jelas brand lain diberi label ulang,
 - customer yang membeli Amura dan Reglow dipecah menjadi satu baris per brand,

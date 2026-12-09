@@ -1,14 +1,99 @@
 # Brief agent: deploy fix brand split MarketPulse Web
 
-Brief ini untuk agent (Claude Code atau sejenisnya) yang menjalankan deploy di server tim IT. Jalankan langkahnya berurutan. Berhenti dan lapor ke manusia kalau ada hasil cek yang tidak sesuai.
+Brief ini untuk agent (Claude Code atau sejenisnya) yang menjalankan deploy di server tim IT. Isinya lengkap: latar belakang bug, apa yang diubah, hasil uji, langkah deploy, verifikasi, rollback, dan format laporan. Jalankan langkahnya berurutan. Berhenti dan lapor ke manusia kalau ada hasil cek yang tidak sesuai.
 
 ## Konteks
 
 - Repo: `git@github.com:mnfaiwork-ops/marketpulse-web.git`, branch `main`. Fix ada di merge commit `59acd83` (PR #1).
 - Stack: Express + React (Vite) + PostgreSQL 18. Service systemd `marketpulse-web`, port 3100. Kode di `/opt/marketpulse-web/app`, dijalankan oleh user `marketpulse`, env di `/opt/marketpulse-web/app/.env` (`DATABASE_URL`).
-- Bug: customer dulu unik per `username` saja. Pembeli Amura dan Reglow jadi satu baris customer, sehingga filter brand menampilkan produk brand lain.
-- Fix: customer sekarang unik per `(username, marketplace, brand)` lewat constraint `customers_identity_key`. Data lama dimigrasi sekali oleh `server/db/brandSplit.js`. Migrasi ini dipanggil dari `npm run db:init`, saat server start, dan dari `npm run db:migrate-sqlite`.
-- Penjelasan lengkap untuk manusia: `docs/BRAND_SPLIT_FIX.md`. Panduan deploy umum: `docs/DEPLOY.md`.
+- Panduan deploy umum: `docs/DEPLOY.md`.
+
+## Latar belakang
+
+### Gejala
+
+Bug dilaporkan CS tanggal 9 Des 2026. Di Follow Up Existing dengan filter Brand = Amura, muncul customer yang produk terakhirnya Reglow, dan sebaliknya. Angka per brand di dashboard, RFM, onboarding, dan performa CS ikut tercampur.
+
+### Penyebab
+
+Ketiga penyebab di bawah sudah dicek di data.
+
+1. Customer dikunci hanya dengan `username`. Pembeli yang membeli Amura lalu Reglow tersimpan sebagai satu baris customer, dengan brand dari upload pertama. Order Reglow-nya ikut menempel di customer "Amura", sehingga halaman yang memfilter `customers.brand` menampilkan produk brand lain. Ada 19.855 username yang membeli kedua brand.
+2. Import tidak mengecek brand. Brand diambil dari dropdown, jadi file Reglow yang diupload saat dropdown masih Amura masuk sebagai Amura. Di data ada 1.034 order produk Amura yang berlabel Reglow, sebagian besar dari upload bulan Juni.
+3. Layar Upload memakai brand yang sudah basi. Brand dicatat saat file ditarik ke antrian. Kalau CS mengganti dropdown sesudahnya, file tetap diimport dengan brand lama.
+
+Saat menguji migrasi ditemukan satu masalah lagi. Query enrolment onboarding (`onboarding.enrollCustomers`, jalan setelah setiap import) memakai `NOT IN (SELECT order_id FROM onboarding_journey)`. Dengan `work_mem` default 4 MB, PostgreSQL tidak bisa membuat hash untuk subquery itu dan men-scan sekitar 550 ribu baris journey untuk setiap order. Di data penuh query ini jalan lebih dari 10 menit sebelum dibatalkan. Setelah ditulis ulang, waktunya 1,4 detik.
+
+### Perubahan
+
+| File | Isi |
+|---|---|
+| `server/db/brandSplit.js` (baru) | Deteksi brand dari nama produk, guard import, dan migrasi customer per brand |
+| `server/db/schema.sql` | `customers.username` tidak lagi `UNIQUE`. Kunci baru dipasang oleh `brandSplit.js` |
+| `server/db/init.js` | Menjalankan migrasi customer sekali, kalau DB masih memakai kunci lama |
+| `server/db/importParser.js` | Upsert customer memakai `ON CONFLICT (username, marketplace, brand)`. File yang mayoritas produknya brand lain ditolak. Preview mengirim `detectedBrand` |
+| `server/db/onboarding.js` | Query kandidat enrolment memakai anti-join dan CTE, tanpa `NOT IN` |
+| `src/screens/UploadData.jsx` | Brand diambil dari isi file (`detectedBrand`), lalu dropdown. Progress bar tidak lagi membaca state lama |
+| `scripts/migrate-sqlite-to-pg.js` | Migrasi SQLite ke PG langsung memecah customer per brand dan menghitung ulang data turunan |
+| `test/webPg.test.js` | Dua tes baru: pembeli dua brand, dan migrasi dari kunci lama |
+| `docs/DEPLOY.md` | Langkah 3.3, 3.4, dan 7 disesuaikan |
+
+### Identitas customer yang baru
+
+```
+UNIQUE NULLS NOT DISTINCT (username, marketplace, brand)   -- constraint: customers_identity_key
+```
+
+Satu pembeli Amura dan Reglow di Shopee sekarang menjadi dua baris customer, satu per brand. Begitu juga satu username di Shopee dan TikTok.
+
+### Guard import
+
+`checkUploadBrand` menghitung baris yang nama produknya memuat kata `Amura` atau `Reglow`. Import ditolak kalau jumlah baris brand lain lebih dari 0 dan tidak kalah dari baris brand yang dipilih. Contoh pesan ke CS:
+
+```
+File ini berisi produk Reglow (812 dari 950 baris), tapi brand yang dipilih Amura. Pilih brand Reglow lalu upload ulang.
+```
+
+Nama produk tanpa kata brand (misalnya bundle custom) tidak dihitung, jadi tidak memicu penolakan.
+
+### Migrasi data (`migrateCustomerIdentity`)
+
+Migrasi dipanggil dari `npm run db:init`, saat server start, dan dari `npm run db:migrate-sqlite`. Semua langkah di bawah berjalan dalam satu transaksi:
+
+1. Label ulang order. Brand produk ditentukan dari kata di nama produk. Kalau namanya tidak memuat kata brand, brand diambil dari brand yang dipakai minimal 95% dari minimal 20 order produk itu. Order yang brand-nya berbeda diubah, termasuk `retention_lines`.
+2. Pecah customer. Setiap kombinasi (customer, brand, marketplace) dari order-nya mendapat satu baris customer. Kombinasi yang sama dengan brand dan marketplace di baris customer tetap memakai id lama. Kalau kombinasi itu tidak punya order, baris customer dipindah ke kombinasi order pertamanya. Kombinasi lain mendapat baris baru yang menyalin `recipient_name`, `phone`, `city`, `province`, dan `created_at`.
+3. Pindahkan data terkait. Order, onboarding journey (mengikuti order-nya), dan `contact_log` yang terikat ke journey ikut pindah ke customer yang benar.
+4. Aktifkan kembali journey. Journey yang berstatus Graduated hanya karena tergeser order brand lain (`superseded_by_new_order`) diaktifkan lagi.
+5. Hitung ulang dan pasang kunci. `total_orders`, `total_spend`, dan `last_order_date` dihitung ulang. Baris `rfm_scores` dan `customer_cltv` yang basi dihapus. Kunci baru dipasang dan kunci lama dibuang.
+
+Setelah commit, `refreshDerived()` menghitung ulang RFM, flag repeat, retention ledger, enrolment onboarding, dan CLTV.
+
+Migrasi ini idempoten. Kalau `customers_identity_key` sudah ada dan kunci lama sudah hilang, migrasi tidak melakukan apa-apa.
+
+### Hasil uji di salinan data 8 Des (896.464 order)
+
+| | Nilai |
+|---|---|
+| Order dilabel ulang | 1.034 |
+| Customer dipindah ke kombinasi order pertamanya | 609 |
+| Customer dipecah / baris baru | 19.855 / 19.855 |
+| Order dipindah | 42.907 |
+| Journey dipindah | 22.861 |
+| Contact log dipindah | 2.213 |
+| Total customer | 527.224 menjadi 547.079 |
+| Order dengan brand/marketplace beda dari customer-nya | 0 |
+| Customer dengan lebih dari 1 journey Active | 0 |
+| Waktu split + hitung ulang | sekitar 1 sampai 2 menit, ditambah 43 detik |
+
+Semua tes lolos (`npm test`, 12/12).
+
+### Dampak ke tim CS
+
+Sampaikan poin ini ke manusia di laporan akhir supaya diteruskan ke CS:
+
+- Pembeli dua brand muncul dua kali di daftar customer, sekali di Amura dan sekali di Reglow. Perilaku ini disengaja.
+- `followup_status`, catatan follow-up, dan log kontak yang tidak terikat journey tetap di baris customer lama, yaitu brand yang dulu tercatat di customer itu. Baris brand kedua mulai dengan status follow-up kosong.
+- Upload dengan dropdown brand yang salah sekarang ditolak dengan pesan di atas.
 
 ## Larangan
 
@@ -159,3 +244,4 @@ Kirim ringkasan dengan isi:
 - Semua baris hasil B4, plus jumlah baris dari B1.
 - Error atau peringatan apa pun dari log dan `journalctl`.
 - Path file backup.
+- Poin "Dampak ke tim CS" di atas.
