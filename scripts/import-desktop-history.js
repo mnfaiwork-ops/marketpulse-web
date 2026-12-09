@@ -250,6 +250,33 @@ async function importHistory({ sqlitePath, apply, agentMap }) {
       ON CONFLICT ON CONSTRAINT customers_identity_key DO NOTHING
     `)
 
+    // 4b. A customer the web already had keeps its web follow-up once CS has
+    // touched it there. Untouched (default status, no notes, never updated),
+    // it takes the desktop follow-up of the same username, marketplace, brand.
+    const followupFilled = await client.query(`
+      UPDATE customers c SET
+        followup_status     = COALESCE(d.followup_status, 'Belum Di Follow Up'),
+        followup_notes      = COALESCE(d.followup_notes, ''),
+        followup_updated_by = d.followup_updated_by,
+        followup_updated_at = d.followup_updated_at,
+        last_contacted      = COALESCE(c.last_contacted, d.last_contacted),
+        last_contact_source = COALESCE(c.last_contact_source, d.last_contact_source)
+      FROM (
+        SELECT DISTINCT ON (username, marketplace, brand) *
+        FROM _d_customers
+        WHERE username IS NOT NULL
+          AND (COALESCE(followup_status, 'Belum Di Follow Up') <> 'Belum Di Follow Up'
+               OR COALESCE(followup_notes, '') <> '')
+        ORDER BY username, marketplace, brand, followup_updated_at DESC NULLS LAST
+      ) d
+      WHERE c.username = d.username
+        AND c.marketplace IS NOT DISTINCT FROM d.marketplace
+        AND c.brand IS NOT DISTINCT FROM d.brand
+        AND COALESCE(c.followup_status, 'Belum Di Follow Up') = 'Belum Di Follow Up'
+        AND COALESCE(c.followup_notes, '') = ''
+        AND c.followup_updated_at IS NULL
+    `)
+
     // 5. Orders and their items.
     const newOrders = await client.query(`
       INSERT INTO orders (order_id, customer_id, order_date, delivered_date, amount, status,
@@ -458,6 +485,7 @@ async function importHistory({ sqlitePath, apply, agentMap }) {
       ordersAlreadyInWeb: desk.orders - newOrders.rowCount,
       ordersRelabeled: relabeled.rowCount,
       customers: newCustomers.rowCount,
+      followupFilledOnWebCustomers: followupFilled.rowCount,
       orders: newOrders.rowCount,
       order_items: newItems.rowCount,
       journeys: newJourneys.rowCount,
