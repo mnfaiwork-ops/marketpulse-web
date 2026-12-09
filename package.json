@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "db:init": "node server/db/init.js",
     "db:migrate-sqlite": "node scripts/migrate-sqlite-to-pg.js",
+    "db:import-desktop": "node scripts/import-desktop-history.js",
     "apikey": "node scripts/manage-api-keys.js",
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },
