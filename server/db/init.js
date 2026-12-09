@@ -1,7 +1,8 @@
 const fs = require('fs')
 const path = require('path')
 const bcrypt = require('bcryptjs')
-const { getPool } = require('./pool')
+const { getPool, withTransaction } = require('./pool')
+const brandSplit = require('./brandSplit')
 const { seedDefaults } = require('./columnMappings')
 
 const SEED_ACCOUNTS = [
@@ -15,6 +16,12 @@ async function initDb() {
   const pool = getPool()
   const ddl = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8')
   await pool.query(ddl)
+
+  const split = await withTransaction(client => brandSplit.migrateCustomerIdentity(client))
+  if (split) {
+    console.log('Customers now keyed by (username, marketplace, brand):', split)
+    await brandSplit.refreshDerived()
+  }
 
   const { rows } = await pool.query('SELECT COUNT(*) AS c FROM users')
   if (rows[0].c === 0) {

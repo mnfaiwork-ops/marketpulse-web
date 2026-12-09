@@ -9,7 +9,10 @@ INSERT INTO products_dim (name) VALUES ('') ON CONFLICT (name) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS customers (
   id                  SERIAL PRIMARY KEY,
-  username            TEXT UNIQUE NOT NULL,
+  -- One row per buyer per brand per marketplace. The key
+  -- UNIQUE (username, marketplace, brand) is added by server/db/brandSplit.js,
+  -- which also moves databases made with the old UNIQUE (username) key.
+  username            TEXT NOT NULL,
   recipient_name      TEXT,
   phone               TEXT,
   city                TEXT,

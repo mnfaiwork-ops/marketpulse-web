@@ -36,8 +36,10 @@ export default function UploadData({ user, navigate, onLogout }) {
     if (prev.error) {
       updateFile(id, { state:'error', errorMsg:prev.error })
     } else {
-      updateFile(id, { state:'queued', preview:prev })
-      if (!preview) setPreview({ id, path, name, brand, ...prev })
+      // The brand named in the file's product titles wins over the dropdown.
+      const fileBrand = prev.detectedBrand || brand
+      updateFile(id, { state:'queued', preview:prev, brand:fileBrand })
+      setPreview(p => p || { id, path, name, ...prev, brand:fileBrand })
     }
   }
 
@@ -55,7 +57,7 @@ export default function UploadData({ user, navigate, onLogout }) {
     setPreview(null)
 
     // Simulate progress (IPC is sync, no real progress events)
-    const prog = setInterval(() => updateFile(preview.id, { progress: Math.min(90, (files.find(f=>f.id===preview.id)?.progress||0)+15) }), 200)
+    const prog = setInterval(() => setFiles(prev => prev.map(f => f.id === preview.id ? { ...f, progress: Math.min(90, (f.progress||0)+15) } : f)), 200)
 
     const result = await window.electronAPI.import.parseAndInsert(preview.path, useBrand)
     clearInterval(prog)

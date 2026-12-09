@@ -7,6 +7,7 @@ const path = require('path')
 const { spawn } = require('child_process')
 const { from: copyFrom } = require('pg-copy-streams')
 const { getPool, closePool } = require('../server/db/pool')
+const brandSplit = require('../server/db/brandSplit')
 
 const NULL_SENTINEL = '__MP_NULL__'
 const DEFAULT_SQLITE = '/home/crm-sinergi/.config/marketpulse-desktop/marketpulse.db'
@@ -285,6 +286,11 @@ async function migrate(sqlitePath) {
       await client.query(`SELECT setval(pg_get_serial_sequence('${t}', 'id'), COALESCE((SELECT MAX(id) FROM ${t}), 1), true)`)
     }
 
+    // The desktop database keys customers by username alone. Split them per
+    // (username, marketplace, brand); see server/db/brandSplit.js.
+    const split = await brandSplit.migrateCustomerIdentity(client, { force: true })
+    console.log('  customers split per brand:', split)
+
     // Ensure a default Purchasing account exists so the role can log in immediately.
     const bcrypt = require('bcryptjs')
     await client.query(
@@ -297,6 +303,8 @@ async function migrate(sqlitePath) {
     await client.query('COMMIT')
     console.log('Migration complete. Running ANALYZE...')
     await client.query('ANALYZE')
+    console.log('Rebuilding RFM, repeat flags, retention, onboarding and CLTV...')
+    await brandSplit.refreshDerived()
     console.log('Done.')
   } catch (e) {
     await client.query('ROLLBACK')
