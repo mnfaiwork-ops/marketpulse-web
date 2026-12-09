@@ -8,6 +8,9 @@ const {
 const VERSION_KEY = 'cltv_version'
 const REFRESHED_AT_KEY = 'cltv_refreshed_at'
 const AS_OF_KEY = 'cltv_as_of'
+// Two refreshes at once (two imports, or an import plus the startup refresh)
+// rewrite customer_cltv and app_settings in opposite order and deadlock.
+const REFRESH_LOCK_KEY = 72580101
 
 async function readSetting(key, client = null) {
   if (client) {
@@ -44,6 +47,7 @@ async function ensureCltvSchema() {
 async function runRefresh(asOf) {
   const plan = CLTV_REFRESH_PLAN(asOf)
   await withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [REFRESH_LOCK_KEY])
     for (const step of plan) {
       if (step.params) await client.query(step.sql, step.params)
       else await client.query(step.sql)
