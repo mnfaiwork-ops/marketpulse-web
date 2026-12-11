@@ -110,16 +110,16 @@ export default function KirimKeManager({ user, navigate, onLogout }) {
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="kirim" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title="Kirim ke Manager" subtitle="Bikin file data mesin ini untuk digabung manager" />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px' }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)' }}>
           <div style={{ display:'flex', gap:20, alignItems:'flex-start', flexWrap:'wrap' }}>
 
-            <div style={{ flex:1, minWidth:380, display:'flex', flexDirection:'column', gap:12 }}>
+            <div style={{ flex:1, minWidth:'min(100%, 380px)', display:'flex', flexDirection:'column', gap:12 }}>
 
               <Step n={1} title="Isi label mesin" done={!!machineLabel}>
                 <div style={{ fontSize:12, color:MP.textMuted, marginBottom:10, lineHeight:1.5 }}>
@@ -179,7 +179,7 @@ export default function KirimKeManager({ user, navigate, onLogout }) {
 
             </div>
 
-            <Card padding={16} style={{ width:300, flexShrink:0 }}>
+            <Card padding={16} style={{ flex:'1 1 300px', maxWidth:'100%' }}>
               <div style={{ fontSize:13, fontWeight:600, marginBottom:4 }}>Angka Kamu</div>
               <div style={{ fontSize:11.5, color:MP.textMuted, marginBottom:12, lineHeight:1.5 }}>
                 Aktivitas yang tercatat atas nama {user.name || user.username} di mesin ini.

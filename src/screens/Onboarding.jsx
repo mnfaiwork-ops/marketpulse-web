@@ -555,7 +555,7 @@ export default function Onboarding({ user, navigate, onLogout, mode = 'new' }) {
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active={modeConfig.screenId} navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
@@ -584,9 +584,9 @@ export default function Onboarding({ user, navigate, onLogout, mode = 'new' }) {
           }
         />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:14 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:14 }}>
           {/* Checkpoint bucket cards — also act as the "Aktif" tab's selector */}
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:10 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap:10 }}>
             {CP_BUCKETS.map(b => {
               const isAct = activeTab === 'active' && checkpoint === b.id
               return (
@@ -1080,8 +1080,8 @@ export default function Onboarding({ user, navigate, onLogout, mode = 'new' }) {
 
       {/* Mark Checkpoint Modal */}
       {modalRow && (
-        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:220, zIndex:50 }}>
-          <div style={{ width:440, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:'var(--mp-modal-offset)', paddingRight:'var(--mp-modal-gutter)', paddingTop:'var(--mp-modal-gutter)', paddingBottom:'var(--mp-modal-gutter)', zIndex:50 }}>
+          <div style={{ width:'100%', maxWidth:440, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
             <div style={{ padding:'16px 20px 12px', borderBottom:'1px solid '+MP.border, display:'flex', alignItems:'flex-start', gap:12 }}>
               <div style={{ width:32, height:32, borderRadius:8, background:MP.accentSoftBg, color:MP.accent, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>

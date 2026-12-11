@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { MP, Icon, idr, idrShort, Badge, SegmentBadge, MarketplaceBadge, BrandBadge, Button, Card, KPI, Donut, Spinner, SEGMENT_ORDER } from '../components/ui/index.jsx'
 import { RevenueTrendChart, DeltaBarChart } from '../components/ui/Charts.jsx'
 import { Sidebar, Topbar } from '../components/ui/Sidebar.jsx'
+import { useViewport, cols } from '../hooks/useViewport.js'
 
 const FILTER_OPTIONS = {
   brand:        ['All', 'Amura', 'Reglow'],
@@ -25,6 +26,7 @@ function lastNMonths(n, referenceDate = new Date()) {
 }
 
 export default function Dashboard({ user, navigate, onLogout }) {
+  const vp = useViewport()
   const [filters, setFilters] = useState({ brand:'', marketplace:'', segment:'', page:1, pageSize:10 })
   const [customers, setCustomers] = useState({ rows:[], total:0, totalSpend:0 })
   const [segments, setSegments] = useState([])
@@ -101,7 +103,7 @@ export default function Dashboard({ user, navigate, onLogout }) {
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="dashboard" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
@@ -113,7 +115,7 @@ export default function Dashboard({ user, navigate, onLogout }) {
           }
         />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Filter bar */}
           <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
             <span style={{ fontSize:11.5, color:MP.textMuted, textTransform:'uppercase', letterSpacing:0.5, fontWeight:600, marginRight:4 }}>Filters</span>
@@ -136,7 +138,7 @@ export default function Dashboard({ user, navigate, onLogout }) {
           </div>
 
           {/* KPIs */}
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:12 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap:12 }}>
             <KPI label="Total Customers" value={totalCustomers.toLocaleString('id-ID')} mono />
             <KPI label="Total GMV" value={idrShort(totalGmv)} sub={idr(totalGmv) + ' lifetime'} mono />
             <KPI label="Loyal" value={loyalCount.toLocaleString('id-ID')} sub={totalCustomers > 0 ? `${((loyalCount/totalCustomers)*100).toFixed(1)}% of total` : ''} mono />
@@ -144,7 +146,7 @@ export default function Dashboard({ user, navigate, onLogout }) {
           </div>
 
           {/* Donut + segment table */}
-          <div style={{ display:'grid', gridTemplateColumns:'320px 1fr', gap:12 }}>
+          <div style={{ display:'grid', gridTemplateColumns:cols(vp, '320px 1fr', '1fr'), gap:12 }}>
             <Card>
               <div style={{ display:'flex', alignItems:'baseline', justifyContent:'space-between', marginBottom:12 }}>
                 <span style={{ fontSize:13, fontWeight:600 }}>Segment distribution</span>

@@ -184,7 +184,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
   const modalForm = showAddModal || !!editUser
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
       <Sidebar active="admin" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
@@ -195,7 +195,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
         />
 
         {/* Tab bar */}
-        <div style={{ padding:'0 24px', borderBottom:'1px solid '+MP.border, background:'#fff', display:'flex', alignItems:'center', gap:4, height:42 }}>
+        <div style={{ padding:'0 12px', borderBottom:'1px solid '+MP.border, background:'#fff', display:'flex', alignItems:'center', gap:4, height:42, overflowX:'auto', overflowY:'hidden', scrollbarWidth:'none' }}>
           {[
             { id:'users',  label:'Users',          count:users.length,       adminOnly:true },
             { id:'mcp',    label:'MCP & API',                                adminOnly:true },
@@ -206,8 +206,8 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
             const isActive = activeTab === t.id
             const isDanger = !!t.danger
             return (
-              <div key={t.id} onClick={() => setActiveTab(t.id)}
-                style={{ position:'relative', display:'inline-flex', alignItems:'center', gap:6, padding:'0 12px', height:42, fontSize:13, fontWeight:isActive?500:400, color:isDanger?(isActive?'#B91C1C':MP.textMuted):isActive?MP.textPrimary:MP.textMuted, cursor:'pointer' }}>
+              <button type="button" key={t.id} onClick={() => setActiveTab(t.id)} aria-current={isActive ? 'page' : undefined}
+                style={{ position:'relative', display:'inline-flex', alignItems:'center', gap:6, padding:'0 12px', height:42, flexShrink:0, whiteSpace:'nowrap', border:'none', background:'transparent', fontFamily:MP.sans, fontSize:13, fontWeight:isActive?500:400, color:isDanger?(isActive?'#B91C1C':MP.textMuted):isActive?MP.textPrimary:MP.textMuted, cursor:'pointer' }}>
                 {isDanger && (
                   <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style={{ color:isActive?'#B91C1C':'#9CA3AF' }}>
                     <path d="M8 1.5L14.5 13.5H1.5L8 1.5Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/>
@@ -217,12 +217,12 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
                 {t.label}
                 {t.count != null && <span style={{ fontSize:10.5, fontFamily:MP.mono, padding:'1px 6px', borderRadius:4, background:isActive?MP.accentSoftBg:'#F3F4F6', color:isActive?MP.accent:MP.textMuted, fontWeight:600 }}>{t.count}</span>}
                 {isActive && <span style={{ position:'absolute', left:8, right:8, bottom:-1, height:2, background:isDanger?'#B91C1C':MP.accent, borderRadius:1 }} />}
-              </div>
+              </button>
             )
           })}
         </div>
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {loading && <div style={{ display:'flex', justifyContent:'center', padding:'40px 0' }}><Spinner size={20} /></div>}
 
           {!loading && activeTab === 'users' && (
@@ -422,7 +422,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
                         {cmTestResult.missing.length > 0 && <Badge tone="red">{cmTestResult.missing.length} missing</Badge>}
                         <span style={{ fontSize:11.5, color:MP.textMuted }}>{cmTestResult.totalHeaders} total headers in file</span>
                       </div>
-                      <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:0 }}>
+                      <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap:0 }}>
                         <div style={{ padding:'10px 14px', borderRight:'1px solid '+MP.border }}>
                           <div style={{ fontSize:11, fontWeight:600, color:'#0D9373', textTransform:'uppercase', letterSpacing:0.5, marginBottom:8 }}>Matched</div>
                           {cmTestResult.matched.map(r => (
@@ -470,7 +470,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
               </div>
 
               {/* Two delete cards */}
-              <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap:16 }}>
                 {[
                   {
                     platform:    'Shopee',
@@ -519,7 +519,7 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
                   <span style={{ width:6, height:6, borderRadius:3, background:MP.accent }} />Healthy
                 </span>
               </div>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(5, 1fr)', gap:16 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap:16 }}>
                 {[
                   { label:'Database',        value:dbInfo.path,                                          small:true },
                   { label:'Size',            value:formatBytes(dbInfo.size||0) },
@@ -560,8 +560,8 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
 
       {/* Delete confirmation modal */}
       {deleteDialog && (
-        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.4)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:220, zIndex:50 }}>
-          <div style={{ width:480, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.3)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.4)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:'var(--mp-modal-offset)', paddingRight:'var(--mp-modal-gutter)', paddingTop:'var(--mp-modal-gutter)', paddingBottom:'var(--mp-modal-gutter)', zIndex:50 }}>
+          <div style={{ width:'100%', maxWidth:480, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.3)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
 
             {/* Header */}
             <div style={{ padding:'16px 20px 12px', borderBottom:'1px solid #FECACA', background:'#FEF2F2', display:'flex', alignItems:'flex-start', gap:12 }}>
@@ -641,9 +641,9 @@ export default function AdminPanel({ user, navigate, onLogout, tab }) {
 
       {/* Add / Edit user modal */}
       {modalForm && (
-        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:220, zIndex:50 }}>
+        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:'var(--mp-modal-offset)', paddingRight:'var(--mp-modal-gutter)', paddingTop:'var(--mp-modal-gutter)', paddingBottom:'var(--mp-modal-gutter)', zIndex:50 }}>
           <form onSubmit={editUser ? handleEdit : handleCreate}
-            style={{ width:440, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+            style={{ width:'100%', maxWidth:440, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
             <div style={{ padding:'16px 20px 12px', borderBottom:'1px solid '+MP.border, display:'flex', alignItems:'flex-start', gap:12 }}>
               <div style={{ width:32, height:32, borderRadius:8, background:MP.accentSoftBg, color:MP.accent, display:'flex', alignItems:'center', justifyContent:'center' }}>{Icon.user(15)}</div>
               <div style={{ flex:1, display:'flex', flexDirection:'column', lineHeight:1.3 }}>

@@ -482,7 +482,7 @@ export default function AnalisispProduk({ user, navigate, onLogout }) {
   const noData = !loading && data.length === 0
 
   return (
-    <div style={{ display: 'flex', height: '100vh', background: MP.mainBg, fontFamily: MP.sans }}>
+    <div style={{ display: 'flex', height: '100dvh', background: MP.mainBg, fontFamily: MP.sans }}>
       <Sidebar active="analisis-produk" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -491,7 +491,7 @@ export default function AnalisispProduk({ user, navigate, onLogout }) {
           subtitle="Unit keluar per hari, forecast, dan ranking produk"
         />
 
-        <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ flex: 1, overflow: 'auto', padding: 'var(--mp-page-pad)', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
           {/* Filter bar */}
           <div style={{ background: MP.surface, border: '1px solid ' + MP.border, borderRadius: 10, padding: '14px 16px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
@@ -594,7 +594,7 @@ export default function AnalisispProduk({ user, navigate, onLogout }) {
 
           {/* Two-column ranking tables */}
           {!loading && data.length > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 16 }}>
 
               {/* Fast Moving */}
               <div style={{ background: MP.surface, border: '1px solid ' + MP.border, borderRadius: 10, overflow: 'hidden' }}>

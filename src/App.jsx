@@ -18,6 +18,7 @@ import AdminPanel from './screens/AdminPanel.jsx'
 import TargetKPI from './screens/TargetKPI.jsx'
 import Cltv from './screens/Cltv.jsx'
 import PurchasingApp from './purchasing/PurchasingApp.jsx'
+import { noteLogin } from './pwa/register.js'
 import { readRememberToken, clearRememberToken } from './utils/rememberMe.js'
 
 export default function App() {
@@ -56,7 +57,7 @@ export default function App() {
   if (mode === 'purchasing') return <PurchasingApp />
   if (resuming) return null
   if (!user) {
-    return <Login onLogin={(u) => { setUser(u); navigate('dashboard') }} />
+    return <Login onLogin={(u) => { noteLogin(); setUser(u); navigate('dashboard') }} />
   }
   if (user.role === 'Purchasing') {
     return <PurchasingApp initialUser={user} onLogout={logout} />

@@ -608,7 +608,7 @@ export default function PurchasingApp({ initialUser = null, onLogout = null } = 
     : feature.note
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <PurchasingSidebar
         screen={screen}
         onSelect={setScreen}
@@ -620,7 +620,7 @@ export default function PurchasingApp({ initialUser = null, onLogout = null } = 
       />
       <div style={{ flex:1, minWidth:0, display:'flex', flexDirection:'column' }}>
         <Topbar title={title} subtitle={note} />
-        <div style={{ flex:1, overflow:'auto', padding:'24px' }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)' }}>
           {screen === 'import'
             ? <ImportPage status={status} onImported={loadStatus} />
             : <FeaturePage id={screen} status={status} />}

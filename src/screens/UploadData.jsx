@@ -74,7 +74,7 @@ export default function UploadData({ user, navigate, onLogout }) {
   const canUpload = user.role === 'Admin' || user.role === 'Staff'
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
       <Sidebar active="upload" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
@@ -89,7 +89,7 @@ export default function UploadData({ user, navigate, onLogout }) {
           }
         />
 
-        <div style={{ flex:1, overflow:'hidden', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'hidden', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Brand selector */}
           <div style={{ display:'flex', alignItems:'flex-end', gap:12 }}>
             <label style={{ display:'flex', flexDirection:'column', gap:6, minWidth:200 }}>
@@ -151,8 +151,8 @@ export default function UploadData({ user, navigate, onLogout }) {
 
       {/* Import preview modal */}
       {preview && (
-        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', backdropFilter:'blur(2px)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:220, zIndex:50 }}>
-          <div style={{ width:640, maxHeight:'calc(100% - 80px)', background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+        <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', backdropFilter:'blur(2px)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:'var(--mp-modal-offset)', paddingRight:'var(--mp-modal-gutter)', paddingTop:'var(--mp-modal-gutter)', paddingBottom:'var(--mp-modal-gutter)', zIndex:50 }}>
+          <div style={{ width:'100%', maxWidth:640, maxHeight:'calc(100% - 80px)', background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
             <div style={{ padding:'16px 20px', borderBottom:'1px solid '+MP.border, display:'flex', alignItems:'center', gap:12 }}>
               <div style={{ width:32, height:32, borderRadius:8, background:MP.accentSoftBg, color:MP.accent, display:'flex', alignItems:'center', justifyContent:'center' }}>{Icon.doc(15)}</div>
               <div style={{ flex:1, display:'flex', flexDirection:'column', lineHeight:1.2 }}>
@@ -162,7 +162,7 @@ export default function UploadData({ user, navigate, onLogout }) {
               <span style={{ color:MP.textMuted, cursor:'pointer' }} onClick={() => setPreview(null)}>{Icon.x(14)}</span>
             </div>
 
-            <div style={{ padding:'14px 20px', display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:12, borderBottom:'1px solid '+MP.border, background:'#FAFBFC' }}>
+            <div style={{ padding:'14px 20px', display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap:12, borderBottom:'1px solid '+MP.border, background:'#FAFBFC' }}>
               {[
                 { l:'Format',       v:preview.marketplace, tag:<MarketplaceBadge name={preview.marketplace} /> },
                 { l:'Brand',        v:preview.brand || brand, tag:<BrandBadge name={preview.brand || brand} /> },

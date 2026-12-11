@@ -116,7 +116,7 @@ export default function McpSettingsTab({ user, showToast }) {
           <Badge tone="teal">Streamable HTTP</Badge>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
           {[
             { id: 'mcp', label: 'MCP Server Endpoint', url: mcpUrl, hint: 'Untuk Claude, Antigravity, Cursor (analisa DB & buat Action To Do otomatis)' },
             { id: 'api', label: 'REST API v1 Base URL', url: apiUrl, hint: 'Untuk integrasi script, dashboard eksternal, atau n8n' },

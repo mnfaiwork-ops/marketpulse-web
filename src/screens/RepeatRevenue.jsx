@@ -147,13 +147,13 @@ export default function RepeatRevenue({ user, navigate, onLogout }) {
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="repeat-revenue" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title="Revenue Repeat" subtitle={loading ? 'Loading…' : `${totalOrders.toLocaleString('id-ID')} repeat orders`} />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Filter bar */}
           <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
             <span style={{ fontSize:11.5, color:MP.textMuted, textTransform:'uppercase', letterSpacing:0.5, fontWeight:600, marginRight:4 }}>Filters</span>
@@ -182,7 +182,7 @@ export default function RepeatRevenue({ user, navigate, onLogout }) {
           </div>
 
           {/* KPIs */}
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(4, 1fr)', gap:12 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap:12 }}>
             <KPI label="Total Repeat Revenue" value={idrShort(totalRevenue)} sub={idr(totalRevenue)} mono />
             <KPI label="Repeat Orders" value={totalOrders.toLocaleString('id-ID')} mono />
             <KPI label="Repeat Customers" value={daily.totalRepeatCustomers.toLocaleString('id-ID')} mono />
@@ -267,7 +267,7 @@ export default function RepeatRevenue({ user, navigate, onLogout }) {
 
             {mom && (
               <>
-                <div style={{ padding:'12px 16px', display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
+                <div style={{ padding:'12px 16px', display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap:12 }}>
                   <KPI label={mom.monthA.label} value={idrShort(mom.monthA.total)} sub={idr(mom.monthA.total)} mono />
                   <KPI label={mom.monthB.label} value={idrShort(mom.monthB.total)} sub={idr(mom.monthB.total)} mono />
                   <KPI label="Growth" value={idrShort(mom.monthA.total - mom.monthB.total)} delta={momGrowthDisplay} deltaTone={Number(momGrowthPct) >= 0 ? 'pos' : 'neg'} sub={`${mom.monthA.label} vs ${mom.monthB.label}`} mono />

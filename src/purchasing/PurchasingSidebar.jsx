@@ -2,6 +2,8 @@ import React from 'react'
 import { MP, Icon, BrandLogo } from '../components/ui/index.jsx'
 import { PURCHASING_ICONS } from './PurchasingDesign.jsx'
 import { FEATURES, NAV_GROUPS } from './navState.mjs'
+import { PhoneNav } from '../components/ui/Sidebar.jsx'
+import { useViewport } from '../hooks/useViewport.js'
 
 // Sizes. Expanded matches the CRM sidebar (220px); collapsed keeps only icons.
 export const SIDEBAR_WIDTH = { expanded: 220, collapsed: 64 }
@@ -36,7 +38,32 @@ function NavItem({ id, active, collapsed, onClick }) {
   )
 }
 
-export default function PurchasingSidebar({ screen, onSelect, collapsed, onToggle, userLabel, onLogout, hideImport = false }) {
+// Phone tabs: the overview plus the three pages a buyer checks before
+// ordering stock. The rest of the analysis pages sit in the Menu sheet.
+const PHONE_TABS = [
+  { id: 'ringkasan', label: 'Ringkasan' },
+  { id: 'forecast-brand', label: 'Forecast' },
+  { id: 'stok', label: 'Stok' },
+  { id: 'spike-alert', label: 'Alert' },
+]
+
+export default function PurchasingSidebar(props) {
+  const vp = useViewport()
+  if (vp !== 'phone') return <DesktopPurchasingSidebar {...props} forceCollapsed={vp === 'tablet'} />
+  const { screen, onSelect, userLabel, onLogout, hideImport = false } = props
+  const tabIds = PHONE_TABS.map(t => t.id)
+  const tabs = PHONE_TABS.map(t => ({ ...t, icon: PURCHASING_ICONS[t.id] }))
+  const groups = NAV_GROUPS.map(({ group, ids }) => ({
+    group,
+    items: ids.filter(id => !tabIds.includes(id) && !(hideImport && id === 'import'))
+      .map(id => ({ id, label: labelOf[id], icon: PURCHASING_ICONS[id] })),
+  }))
+  return <PhoneNav active={screen} navigate={onSelect} tabs={tabs} groups={groups}
+    userName={userLabel} userRole="Purchasing" onLogout={onLogout} />
+}
+
+function DesktopPurchasingSidebar({ screen, onSelect, collapsed: storedCollapsed, onToggle, userLabel, onLogout, hideImport = false, forceCollapsed = false }) {
+  const collapsed = forceCollapsed || storedCollapsed
   const width = collapsed ? SIDEBAR_WIDTH.collapsed : SIDEBAR_WIDTH.expanded
   const toggleLabel = collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'
   const groups = hideImport
@@ -58,11 +85,13 @@ export default function PurchasingSidebar({ screen, onSelect, collapsed, onToggl
             </div>
           </div>
         )}
-        <button type="button" onClick={onToggle} title={toggleLabel} aria-label={toggleLabel} aria-expanded={!collapsed}
-          style={{ width:26, height:26, flexShrink:0, borderRadius:6, border:'1px solid '+MP.sidebarBorder, background:MP.sidebarBgHover,
-            color:MP.sidebarText, display:'inline-flex', alignItems:'center', justifyContent:'center', cursor:'pointer', padding:0 }}>
-          <span style={{ display:'inline-flex', transform: collapsed ? 'none' : 'rotate(180deg)' }}>{Icon.chevron(12)}</span>
-        </button>
+        {!forceCollapsed && (
+          <button type="button" onClick={onToggle} title={toggleLabel} aria-label={toggleLabel} aria-expanded={!collapsed}
+            style={{ width:26, height:26, flexShrink:0, borderRadius:6, border:'1px solid '+MP.sidebarBorder, background:MP.sidebarBgHover,
+              color:MP.sidebarText, display:'inline-flex', alignItems:'center', justifyContent:'center', cursor:'pointer', padding:0 }}>
+            <span style={{ display:'inline-flex', transform: collapsed ? 'none' : 'rotate(180deg)' }}>{Icon.chevron(12)}</span>
+          </button>
+        )}
       </div>
 
       <nav style={{ padding: collapsed ? '6px 8px' : '6px 8px 10px', display:'flex', flexDirection:'column', gap:1, flex:1, overflowY:'auto', overflowX:'hidden' }}>

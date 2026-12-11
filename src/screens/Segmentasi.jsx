@@ -3,6 +3,7 @@ import { MP, Icon, Badge, SegmentBadge, BrandBadge, Button, Card, Spinner } from
 import { Sidebar, Topbar } from '../components/ui/Sidebar.jsx'
 import { FIELD_GROUPS, FIELD_BY_ID, OPERATORS, PRESET_SEGMENTS, mkCond } from '../utils/segmentFields.js'
 import { UPSIDE_LISTS } from '../utils/cltvUpside.mjs'
+import { useViewport, cols } from '../hooks/useViewport.js'
 
 const uid = () => 'c' + Math.random().toString(36).slice(2, 9)
 
@@ -132,7 +133,7 @@ function BuilderConditionRow({ cond, onChange, onRemove }) {
   function handleFieldChange(newFieldId) {
     const f = FIELD_BY_ID[newFieldId]
     const defaultOp = OPERATORS[f.type][0].v
-    const defaultVal = f.type === 'multi' ? [] : f.type === 'period' ? 30 : 0
+    const defaultVal = f.type === 'multi' ? [] : f.type === 'period' ? 30 : f.type === 'window' ? 14 : 0
     onChange({ ...cond, field: newFieldId, operator: defaultOp, value: defaultVal })
   }
 
@@ -187,7 +188,7 @@ function BuilderConditionRow({ cond, onChange, onRemove }) {
             {field.unit && <span style={{ fontSize:11.5, color:MP.textMuted, whiteSpace:'nowrap' }}>{field.unit}</span>}
           </div>
         )}
-        {type === 'numeric' && cond.operator !== 'between' && (
+        {(type === 'numeric' || type === 'window') && cond.operator !== 'between' && (
           <div style={{ display:'flex', alignItems:'center', gap:6, flex:1 }}>
             <input type="number" value={cond.value ?? 0} onChange={e => setValue(Number(e.target.value) || 0)}
               style={{ flex:1, height:34, padding:'0 10px', borderRadius:7, border:'1px solid '+MP.border, fontSize:12.5, outline:'none' }} />
@@ -371,6 +372,7 @@ function PreviewPanel({ spec, onSave, saving, onUseFollowUp, onExportError }) {
 
 // ── Main screen ───────────────────────────────────────────────────────────────
 export default function Segmentasi({ user, navigate, onLogout, onApplyToFollowUp }) {
+  const vp = useViewport()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [logic, setLogic] = useState('AND')
@@ -443,13 +445,13 @@ export default function Segmentasi({ user, navigate, onLogout, onApplyToFollowUp
   const allSegments = [...PRESET_SEGMENTS, ...userSegments]
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="segmentasi" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title="Segmentasi" subtitle="Bangun segmen kustom dengan kondisi AND/OR, preview real-time" />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'grid', gridTemplateColumns:'1fr 320px', gap:20, alignItems:'start' }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'grid', gridTemplateColumns:cols(vp, '1fr 320px', '1fr'), gap:20, alignItems:'start' }}>
           {/* LEFT — Builder */}
           <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
             <Card padding={16}>

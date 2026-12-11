@@ -433,7 +433,7 @@ export default function PerformaCS({ user, navigate, onLogout }) {
   const showAttributionNote = attributableFrom && range.startDate < attributableFrom
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="performa-cs" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
@@ -452,7 +452,7 @@ export default function PerformaCS({ user, navigate, onLogout }) {
           }
         />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Filter bar */}
           <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
             <span style={{ fontSize:11.5, color:MP.textMuted, textTransform:'uppercase', letterSpacing:0.5, fontWeight:600, marginRight:4 }}>Periode</span>
@@ -512,7 +512,7 @@ export default function PerformaCS({ user, navigate, onLogout }) {
             const own = !isAdmin ? data.kpi.rows[0] : null
             const prorated = data.kpi.rows.some(r => r.onboardingTarget?.prorated || r.followUpTarget?.prorated)
             return (
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr)', gap:12 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap:12 }}>
                 <KPI label="Onboarding" value={fmt(data.kpi.totals.onboarding)} mono
                   sub={own ? targetLine(own.onboardingTarget, own.onboardingPct) : 'Checkpoint di Onboarding New'} />
                 <KPI label="Follow Up" value={fmt(data.kpi.totals.followUp)} mono
@@ -539,7 +539,7 @@ export default function PerformaCS({ user, navigate, onLogout }) {
           {isAdmin && <KpiTable rows={data.kpi.rows} loading={loading} />}
 
           {isAdmin && data && (
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16 }}>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap:16 }}>
               <Card padding={16}>
                 <ChartHead title="Kontak per CS" sub="Onboarding New, checkpoint diselesaikan" />
                 <HBarChart data={volumeData} valueFormatter={(v) => v.toLocaleString('id-ID')} height={180} />

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { MP, Icon, idr, Badge, SegmentBadge, StatusBadge, BrandBadge, MarketplaceBadge, Button, Card, RFMChip, Spinner } from '../components/ui/index.jsx'
 import { Sidebar, Topbar } from '../components/ui/Sidebar.jsx'
+import { useViewport, cols } from '../hooks/useViewport.js'
 
 const SEGMENT_INSIGHT = {
   Loyal:      'Top-tier repeat buyer with high recency, frequency, and spend. Recommended: loyalty perk & early access to new products.',
@@ -46,6 +47,7 @@ function avatarInitials(name='') {
 }
 
 export default function CustomerDetail({ id, user, navigate, onLogout }) {
+  const vp = useViewport()
   const [customer, setCustomer] = useState(null)
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
@@ -62,13 +64,13 @@ export default function CustomerDetail({ id, user, navigate, onLogout }) {
   }, [id])
 
   if (loading) return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', alignItems:'center', justifyContent:'center', background:MP.mainBg, fontFamily:MP.sans }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', alignItems:'center', justifyContent:'center', background:MP.mainBg, fontFamily:MP.sans }}>
       <Spinner size={24} />
     </div>
   )
 
   if (!customer) return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', alignItems:'center', justifyContent:'center', background:MP.mainBg, fontFamily:MP.sans }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', alignItems:'center', justifyContent:'center', background:MP.mainBg, fontFamily:MP.sans }}>
       <div style={{ textAlign:'center', color:MP.textMuted }}>Customer not found.<br /><Button variant="secondary" size="sm" style={{ marginTop:12 }} onClick={() => navigate('customers')}>Back</Button></div>
     </div>
   )
@@ -80,7 +82,7 @@ export default function CustomerDetail({ id, user, navigate, onLogout }) {
     : null
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="customers" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
@@ -95,7 +97,7 @@ export default function CustomerDetail({ id, user, navigate, onLogout }) {
           }
         />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Header card */}
           <Card padding={20}>
             <div style={{ display:'flex', alignItems:'flex-start', gap:16 }}>
@@ -125,7 +127,7 @@ export default function CustomerDetail({ id, user, navigate, onLogout }) {
           </Card>
 
           {/* RFM + Activity */}
-          <div style={{ display:'grid', gridTemplateColumns:'1.4fr 1fr', gap:12 }}>
+          <div style={{ display:'grid', gridTemplateColumns:cols(vp, '1.4fr 1fr', '1fr'), gap:12 }}>
             <Card padding={20}>
               <div style={{ display:'flex', alignItems:'baseline', justifyContent:'space-between', marginBottom:14 }}>
                 <span style={{ fontSize:13, fontWeight:600 }}>RFM Score</span>
@@ -135,11 +137,11 @@ export default function CustomerDetail({ id, user, navigate, onLogout }) {
               </div>
               {customer.recency ? (
                 <>
-                  <div style={{ display:'grid', gridTemplateColumns:'repeat(3, 1fr) auto', gap:20, alignItems:'center' }}>
+                  <div style={{ display:'grid', gridTemplateColumns:cols(vp, 'repeat(3, 1fr) auto', 'repeat(3, 1fr) auto', 'repeat(3, 1fr)'), gap:cols(vp, 20, 20, 12), alignItems:'center' }}>
                     <RFMChip label="Recency"   value={customer.recency}   />
                     <RFMChip label="Frequency" value={customer.frequency} />
                     <RFMChip label="Monetary"  value={customer.monetary}  />
-                    <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:6, padding:'12px 18px', background:MP.accentSoftBg, border:'1px solid '+MP.accent+'33', borderRadius:10, minWidth:110 }}>
+                    <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:6, padding:'12px 18px', background:MP.accentSoftBg, border:'1px solid '+MP.accent+'33', borderRadius:10, minWidth:110, gridColumn: vp === 'phone' ? '1 / -1' : undefined }}>
                       <span style={{ fontSize:10.5, color:MP.accent, textTransform:'uppercase', letterSpacing:0.6, fontWeight:600 }}>Segment</span>
                       <span style={{ fontSize:16, fontWeight:600, color:MP.accent, letterSpacing:-0.3 }}>{customer.segment}</span>
                       {rfmScore && <span style={{ fontSize:11, color:MP.accent, fontFamily:MP.mono }}>Score {rfmScore}</span>}
@@ -156,7 +158,7 @@ export default function CustomerDetail({ id, user, navigate, onLogout }) {
 
             <Card padding={20}>
               <div style={{ fontSize:13, fontWeight:600, marginBottom:14 }}>Activity</div>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap:16 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap:16 }}>
                 {[
                   { label:'Total orders', value:customer.total_orders || 0, sub:`${completedOrders.length} selesai · ${cancelledOrders.length} dibatalkan`, mono:true },
                   { label:'Total spend',  value:idr(customer.total_spend), sub:customer.total_orders > 0 ? `Avg ${idr(Math.round((customer.total_spend||0)/customer.total_orders))} / order`:'', mono:true },
