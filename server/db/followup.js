@@ -1,6 +1,6 @@
 // server/db/followup.js
 const { getPool, withTransaction } = require('./pool')
-const { buildWhereClause } = require('./segments')
+const { buildWhereClause, shopeeWindowClause } = require('./segments')
 const onboarding = require('./onboarding')
 const contactLog = require('./contactLog')
 const { productsForOrders } = require('./productNames')
@@ -63,7 +63,7 @@ function buildSortClause(sortCol, sortDir) {
 }
 
 function buildFilterClause(opts) {
-  const { conditions, logic, marketplace, brand, search } = opts
+  const { conditions, logic, marketplace, brand, search, shopeeMaxDays } = opts
   const segClauses = conditions && conditions.length
     ? buildWhereClause(conditions, logic || 'AND', 1)
     : { sql: '', params: [], nextIdx: 1 }
@@ -78,6 +78,11 @@ function buildFilterClause(opts) {
 
   if (marketplace) conds.push(`c.marketplace = ${add(marketplace)}`)
   if (brand)       conds.push(`c.brand = ${add(brand)}`)
+  if (shopeeMaxDays !== undefined && shopeeMaxDays !== null && shopeeMaxDays !== '' && Number(shopeeMaxDays) > 0) {
+    const w = shopeeWindowClause('c.marketplace', 'c.last_order_date', shopeeMaxDays, params.length + 1)
+    params.push(...w.params)
+    conds.push(w.sql)
+  }
   if (search) {
     const p1 = add(`%${search}%`)
     const p2 = add(`%${search}%`)

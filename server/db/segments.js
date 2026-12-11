@@ -292,6 +292,8 @@ function conditionToSql(c, startIdx = 1) {
       return periodClause('last_contacted', c.operator, v, idx)
     case 'status_followup':
       return inClause('followup_status', v, c.operator === 'nin', idx)
+    case 'batas_kontak_shopee':
+      return shopeeWindowClause('marketplace', 'last_order_date', v, idx)
     case 'sales_initiative':
       return inClause('sales_initiative', v, c.operator === 'nin', idx)
     case 'cltv_status': {
@@ -380,6 +382,23 @@ function numericClause(col, op, value, idx) {
   return { sql: `${col} ${sqlOp} $${idx}`, params: [value], nextIdx: idx + 1 }
 }
 
+// Shopee chat closes 14 days after the last order, so a Shopee customer is
+// reachable only inside that window. Other marketplaces pass through.
+const SHOPEE_WINDOW_DEFAULT_DAYS = 14
+
+function shopeeWindowDays(value) {
+  const n = Math.floor(Number(value))
+  return Number.isFinite(n) && n > 0 ? n : SHOPEE_WINDOW_DEFAULT_DAYS
+}
+
+function shopeeWindowClause(marketplaceCol, lastOrderCol, value, idx) {
+  return {
+    sql: `(${marketplaceCol} IS DISTINCT FROM 'Shopee' OR ${lastOrderCol} >= to_char((NOW() AT TIME ZONE 'Asia/Jakarta')::date - ($${idx}::int * INTERVAL '1 day'), 'YYYY-MM-DD'))`,
+    params: [shopeeWindowDays(value)],
+    nextIdx: idx + 1,
+  }
+}
+
 function periodClause(col, op, value, idx) {
   if (op === 'never') return { sql: `${col} IS NULL`, params: [], nextIdx: idx }
   if (op === 'last_n') {
@@ -403,6 +422,8 @@ function periodClause(col, op, value, idx) {
 }
 
 module.exports = {
+  shopeeWindowClause,
+  SHOPEE_WINDOW_DEFAULT_DAYS,
   list,
   save,
   update,

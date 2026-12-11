@@ -13,7 +13,7 @@ function queryParams(q) {
   const out = {}
   for (const [k, v] of Object.entries(q || {})) {
     if (v === undefined || v === '') continue
-    if (['page', 'pageSize', 'limit', 'year', 'month', 'isNew'].includes(k)) {
+    if (['page', 'pageSize', 'limit', 'year', 'month', 'isNew', 'shopeeMaxDays'].includes(k)) {
       const n = numParam(v)
       out[k] = n !== undefined ? n : v
     } else {

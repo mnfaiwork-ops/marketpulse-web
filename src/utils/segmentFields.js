@@ -16,6 +16,7 @@ export const FIELD_GROUPS = [
     { id: 'periode_kontak',    label: 'Periode Kontak Terakhir', type: 'period' },
     { id: 'status_followup',   label: 'Status Follow Up',        type: 'multi' },
     { id: 'sales_initiative',  label: 'Inisiatif Sales',         type: 'multi' },
+    { id: 'batas_kontak_shopee', label: 'Batas Kontak Shopee',   type: 'window', unit: 'hari sejak order terakhir' },
   ]},
   { label: 'Lokasi', fields: [
     { id: 'kota',     label: 'Kota',     type: 'multi' },
@@ -47,6 +48,9 @@ export const OPERATORS = {
     { v: 'older_n', l: 'lebih dari X hari lalu' },
     { v: 'between', l: 'antara tanggal' },
     { v: 'never',   l: 'belum pernah' },
+  ],
+  window: [
+    { v: 'lte', l: 'Shopee maksimal' },
   ],
   numeric: [
     { v: 'gte',     l: 'lebih dari atau sama dengan' },

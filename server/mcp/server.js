@@ -293,6 +293,7 @@ function createMcpServerForPrincipal(principal) {
       segment: z.string().optional(),
       status: z.string().optional(),
       search: z.string().optional(),
+      shopeeMaxDays: z.number().int().min(1).max(365).optional().describe('Batas kontak Shopee: hanya pelanggan Shopee dengan order terakhir dalam N hari (chat Shopee tertutup setelah 14 hari). Marketplace lain tidak terpengaruh.'),
       page: z.number().int().min(1).optional(),
       pageSize: z.number().int().min(1).max(200).optional(),
     },
@@ -578,7 +579,7 @@ function createMcpServerForPrincipal(principal) {
   )
 
   const segmentConditionSchema = z.object({
-    field: z.string().describe('ID field segmen: brand_bought, brand_not_bought, product_bought, sku_not_bought, periode_beli, jumlah_beli_min, spend_min, periode_kontak, status_followup, sales_initiative, kota, provinsi, rfm, marketplace, cltv_status, cltv_12m, cltv_to_date, cltv_below_peer_pct.'),
+    field: z.string().describe('ID field segmen: brand_bought, brand_not_bought, product_bought, sku_not_bought, periode_beli, jumlah_beli_min, spend_min, periode_kontak, status_followup, sales_initiative, kota, provinsi, rfm, marketplace, cltv_status, cltv_12m, cltv_to_date, cltv_below_peer_pct, batas_kontak_shopee (operator lte, value = maks hari sejak order terakhir untuk pelanggan Shopee, default 14; marketplace lain lolos).'),
     operator: z.string().describe('Operator: in, nin, last_n, older_n, between, never, gte, lte, gt, lt.'),
     value: z.any().optional().describe('Nilai kondisi sesuai operator (array untuk in/nin, angka untuk last_n/older_n/numeric, [min,max] untuk between, null untuk never).'),
   })

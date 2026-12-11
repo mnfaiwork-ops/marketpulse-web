@@ -313,3 +313,36 @@ test('concurrent CLTV refreshes queue up instead of deadlocking', async () => {
   const results = await Promise.all([1, 2, 3, 4].map(() => cltvEngine.refreshCltvSafely()))
   for (const r of results) assert.equal(r.error, undefined, r.error)
 })
+
+test('Shopee 14-day contact window filters follow-up and segments', async () => {
+  const followup = require('../server/db/followup')
+  const segments = require('../server/db/segments')
+  const client = await getPool().connect()
+  try {
+    await client.query('BEGIN')
+    await client.query('TRUNCATE customers CASCADE')
+    const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10) + ' 10:00'
+    await client.query(`
+      INSERT INTO customers (username, marketplace, brand, last_order_date) VALUES
+        ('shopee_fresh', 'Shopee', 'Amura', $1),
+        ('shopee_stale', 'Shopee', 'Amura', $2),
+        ('tiktok_stale', 'TikTok Shop', 'Amura', $2)
+    `, [day(3), day(30)])
+    const conditions = [{ field: 'brand_bought', operator: 'in', value: ['Amura'] }]
+    const tx = { query: (...args) => client.query(...args) }
+
+    const all = await followup.list(tx, { conditions, logic: 'AND' })
+    assert.equal(all.belumCount, 3)
+
+    const windowed = await followup.list(tx, { conditions, logic: 'AND', shopeeMaxDays: 14 })
+    assert.deepEqual(windowed.rows.map(r => r.username).sort(), ['shopee_fresh', 'tiktok_stale'])
+
+    const seg = await segments.preview(client, [
+      ...conditions, { field: 'batas_kontak_shopee', operator: 'lte', value: 14 },
+    ], 'AND')
+    assert.equal(seg.count, 2)
+  } finally {
+    await client.query('ROLLBACK')
+    client.release()
+  }
+})
