@@ -10,8 +10,8 @@ export default function UpdateDialog() {
   if (!version) return null
 
   return (
-    <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.4)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000 }}>
-      <div style={{ background:'#fff', borderRadius:10, padding:'24px 28px', width:340, boxShadow:'0 12px 32px rgba(0,0,0,0.2)' }}>
+    <div style={{ position:'fixed', inset:0, background:'rgba(0,0,0,0.4)', display:'flex', alignItems:'center', justifyContent:'center', zIndex:1000, padding:12 }}>
+      <div style={{ background:'#fff', borderRadius:10, padding:'24px 28px', width:'100%', maxWidth:340, boxShadow:'0 12px 32px rgba(0,0,0,0.2)' }}>
         <div style={{ fontSize:14.5, fontWeight:600, marginBottom:6 }}>Update ke v{version} siap</div>
         <div style={{ fontSize:12.5, color:'#6B7280', marginBottom:18 }}>Restart sekarang untuk pakai versi terbaru, atau nanti (ke-install otomatis pas app ditutup).</div>
         <div style={{ display:'flex', gap:8, justifyContent:'flex-end' }}>

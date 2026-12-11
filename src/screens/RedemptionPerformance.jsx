@@ -192,13 +192,13 @@ export default function RedemptionPerformance({ user, navigate, onLogout }) {
     (statusFilter === 'all' || c.status === statusFilter) && (!q || (c.username || '').toLowerCase().includes(q)))
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="redemption-performance" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title="Redemption Performance" subtitle="Customer yang dikontak di CP2 atau CP3, order lagi, dan memakai voucher" />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Filters */}
           <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
             <select style={control} value={brand} onChange={e => { setBrand(e.target.value); setCs('All') }}>

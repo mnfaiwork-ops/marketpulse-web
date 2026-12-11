@@ -495,13 +495,13 @@ export default function ReportWeeklyMarketplace({ user, navigate, onLogout }) {
   const meetingValue = settings?.mode === 'meeting' ? String(settings.meetingDay) : settings?.mode
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="report-weekly-marketplace" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title={tab === 'voucher' ? 'Report Weekly Voucher Retention' : 'Report Weekly Marketplace'} subtitle={loading ? 'Loading…' : (tab === 'voucher' ? (voucher ? `Banding ${voucher.compareMonth}, tanggal yang sama` : '') : (report?.subtitle || ''))} />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
             <Toggle value={tab} onChange={setTab} options={[['marketplace','Marketplace'],['voucher','Voucher Retention']]} />
             <select value={brand} onChange={e => { setBrand(e.target.value); setLastDay('') }} style={{ ...INPUT, cursor:'pointer' }}>
@@ -608,7 +608,7 @@ export default function ReportWeeklyMarketplace({ user, navigate, onLogout }) {
                 </div>
               </Card>
 
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(340px, 1fr))', gap:12 }}>
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap:12 }}>
                 <Card padding={0}>
                   <CardHeader title="Target Bulan Ini">
                     {!report.targetSaved && <Badge tone="neutral">Belum disimpan</Badge>}

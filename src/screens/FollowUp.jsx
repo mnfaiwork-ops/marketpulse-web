@@ -120,13 +120,13 @@ function SegmentPickerModal({ open, onClose, onPick, savedSegments, currentId })
   if (!open) return null
   const allSegments = [...PRESET_SEGMENTS, ...savedSegments]
   return (
-    <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:220, zIndex:50 }}>
-      <div style={{ width:560, maxHeight:'80vh', background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+    <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:'var(--mp-modal-offset)', paddingRight:'var(--mp-modal-gutter)', paddingTop:'var(--mp-modal-gutter)', paddingBottom:'var(--mp-modal-gutter)', zIndex:50 }}>
+      <div style={{ width:'100%', maxWidth:560, maxHeight:'80vh', background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
         <div style={{ padding:'16px 20px', borderBottom:'1px solid '+MP.border, display:'flex', alignItems:'center', justifyContent:'space-between' }}>
           <span style={{ fontSize:14, fontWeight:600 }}>Pilih Segmen</span>
           <span onClick={onClose} style={{ color:MP.textMuted, cursor:'pointer' }}>{Icon.x(14)}</span>
         </div>
-        <div style={{ padding:16, overflow:'auto', display:'grid', gridTemplateColumns:'repeat(2, 1fr)', gap:8 }}>
+        <div style={{ padding:16, overflow:'auto', display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap:8 }}>
           {allSegments.length === 0 && (
             <div style={{ gridColumn:'1 / -1', textAlign:'center', color:MP.textMuted, fontSize:12.5, padding:'20px 0' }}>Belum ada segmen. Buat dulu di halaman Segmentasi.</div>
           )}
@@ -157,8 +157,8 @@ function CatatModal({ row, status, notes, saving, onStatus, onNotes, onSave, onC
   if (!row) return null
   const options = STATUSES.filter(s => s !== 'Belum Di Follow Up')
   return (
-    <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:220, zIndex:50 }}>
-      <div style={{ width:440, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
+    <div style={{ position:'absolute', inset:0, background:'rgba(15,23,42,0.32)', display:'flex', alignItems:'center', justifyContent:'center', paddingLeft:'var(--mp-modal-offset)', paddingRight:'var(--mp-modal-gutter)', paddingTop:'var(--mp-modal-gutter)', paddingBottom:'var(--mp-modal-gutter)', zIndex:50 }}>
+      <div style={{ width:'100%', maxWidth:440, background:'#fff', border:'1px solid '+MP.border, borderRadius:12, boxShadow:'0 24px 60px rgba(15,23,42,.25)', display:'flex', flexDirection:'column', overflow:'hidden' }}>
         <div style={{ padding:'16px 20px', borderBottom:'1px solid '+MP.border, display:'flex', alignItems:'center', justifyContent:'space-between' }}>
           <span style={{ fontSize:14, fontWeight:600 }}>Catat Follow Up</span>
           <span onClick={onClose} style={{ color:MP.textMuted, cursor:'pointer' }}>{Icon.x(14)}</span>
@@ -187,9 +187,12 @@ function CatatModal({ row, status, notes, saving, onStatus, onNotes, onSave, onC
   )
 }
 
+// Shopee chat closes 14 days after the customer's last order.
+const SHOPEE_WINDOW_DAYS = 14
+
 export default function FollowUp({ user, navigate, onLogout, activeSegment, onChangeSegment, embedded = false }) {
   const [tab, setTab] = useState('belum')
-  const [filters, setFilters] = useState({ marketplace:'', brand:'', search:'', checkpoint:'', priority:'' })
+  const [filters, setFilters] = useState({ marketplace:'', brand:'', search:'', checkpoint:'', priority:'', shopeeWindow:true })
   const [searchInput, setSearchInput] = useState('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState({ column:null, direction:null })
@@ -243,6 +246,7 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
         search: filters.search || undefined,
         checkpoint: filters.checkpoint || undefined,
         priority: filters.priority || undefined,
+        shopeeMaxDays: filters.shopeeWindow ? SHOPEE_WINDOW_DAYS : undefined,
         subTab: tab,
         page,
         pageSize: PAGE_SIZE,
@@ -370,6 +374,7 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
         search: filters.search || undefined,
         checkpoint: filters.checkpoint || undefined,
         priority: filters.priority || undefined,
+        shopeeMaxDays: filters.shopeeWindow ? SHOPEE_WINDOW_DAYS : undefined,
         subTab: tab,
       })
       if (result.canceled) {
@@ -386,7 +391,7 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
   }
 
   const body = (
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:14 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:14 }}>
           {/* Active segment bar */}
           <Card padding={14}>
             <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
@@ -449,6 +454,13 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
                   <option value="">CP: Semua{cpCounts ? ` (${fmtNum(cpCounts.total)})` : ''}</option>
                   {CP_OPTIONS.map(o => <option key={o.id} value={o.id}>{o.label}{cpCounts ? ` (${fmtNum(cpCounts.counts[o.id])})` : ''}</option>)}
                 </select>
+                <label title={`Chat Shopee tertutup ${SHOPEE_WINDOW_DAYS} hari setelah order terakhir. Pelanggan Shopee di luar batas ini disembunyikan.`}
+                  style={{ display:'inline-flex', alignItems:'center', gap:6, padding:'5px 10px', borderRadius:7, background:filters.shopeeWindow?MP.accentSoftBg:'#fff', border:'1px solid '+(filters.shopeeWindow?MP.accent:MP.border), fontSize:12, color:filters.shopeeWindow?'#065F4A':MP.textPrimary, cursor:loading?'not-allowed':'pointer', opacity:loading?0.6:1 }}>
+                  <input type="checkbox" checked={filters.shopeeWindow} disabled={loading}
+                    onChange={e => handleFilterChange('shopeeWindow', e.target.checked)}
+                    style={{ width:14, height:14, margin:0, accentColor:MP.accent, cursor:'inherit' }} />
+                  Shopee maks {SHOPEE_WINDOW_DAYS} hari
+                </label>
                 <div style={{ display:'flex', alignItems:'center', gap:6, border:'1px solid '+MP.border, borderRadius:6, padding:'5px 9px', background:'#fff', fontSize:12, color:MP.textMuted, minWidth:220, opacity:loading?0.6:1 }}>
                   {Icon.search(12)}
                   <input value={searchInput} onChange={e => handleSearchInput(e.target.value)} disabled={loading}
@@ -607,7 +619,9 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
                               {tab === 'sudah' && <td style={{ padding:'9px 12px', color:MP.textMuted, maxWidth:200 }}>{r.followup_notes || '—'}</td>}
                               <td style={{ padding:'6px 12px', whiteSpace:'nowrap' }}>
                                 <div style={{ display:'flex', gap:6 }}>
-                                  <Button variant="primary" size="sm" onClick={() => openModal(r)}>Catat</Button>
+                                  {r.last_contacted
+                                    ? <Button variant="secondary" size="sm" onClick={() => openModal(r)} style={{ color:MP.textMuted }}>✓ Catat lagi</Button>
+                                    : <Button variant="primary" size="sm" onClick={() => openModal(r)}>Catat</Button>}
                                   {tab === 'sudah' && <Button variant="secondary" size="sm" onClick={() => revert(r.id)}>Revert</Button>}
                                 </div>
                               </td>
@@ -647,7 +661,7 @@ export default function FollowUp({ user, navigate, onLogout, activeSegment, onCh
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary, position:'relative' }}>
       <Sidebar active="followup" navigate={navigate} user={user} onLogout={onLogout} />
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0 }}>
         <Topbar

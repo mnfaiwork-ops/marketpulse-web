@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { MP, Icon, BrandLogo } from './index.jsx'
+import { useViewport } from '../../hooks/useViewport.js'
 
 // Dashboard is deliberately not in NAV_GROUPS. It is the landing screen and
 // the one every role opens first; under an "Analisis" heading, fifth in a list
@@ -76,24 +77,10 @@ function initials(name='') {
   return name.trim().split(' ').map(p => p[0]).join('').slice(0,2).toUpperCase()
 }
 
-export function Sidebar({ active, navigate, user, onLogout }) {
-  const [confirmLogout, setConfirmLogout] = useState(false)
-  const [appVersion, setAppVersion] = useState('')
-  const [collapsed, setCollapsed] = useState(readCrmCollapsed)
-
-  React.useEffect(() => {
-    window.electronAPI?.app?.getVersion().then(setAppVersion)
-  }, [])
-
-  React.useEffect(() => {
-    writeCrmCollapsed(collapsed)
-  }, [collapsed])
-
+function visibleNavGroups(user) {
   const isAdmin = user?.role === 'Admin'
   const isStaff = user?.role === 'Staff'
-  const width = collapsed ? 64 : 220
-
-  const visibleGroups = NAV_GROUPS.map(({ group, items }) => {
+  return NAV_GROUPS.map(({ group, items }) => {
     const visible = items.filter(item => {
       if (item.adminOnly) return isAdmin
       if (item.adminOrStaff) return isAdmin || isStaff
@@ -102,6 +89,157 @@ export function Sidebar({ active, navigate, user, onLogout }) {
     })
     return { group, visible }
   }).filter(g => g.visible.length > 0)
+}
+
+export function Sidebar(props) {
+  const vp = useViewport()
+  if (vp === 'phone') return <MobileNav {...props} />
+  return <DesktopSidebar {...props} forceCollapsed={vp === 'tablet'} />
+}
+
+// Phone navigation. The four tabs are the screens CS opens every shift
+// (Beranda plus the three work queues); everything else, including the
+// management and admin screens, sits one tap away in the Menu sheet.
+const PHONE_TABS = ['dashboard', 'onboarding', 'followup-existing', 'followup']
+const PHONE_TAB_LABEL = { dashboard:'Beranda', onboarding:'Onboarding', 'followup-existing':'Follow Up', followup:'To Do' }
+
+function findItem(id) {
+  for (const g of NAV_GROUPS) for (const it of g.items) if (it.id === id) return it
+  return null
+}
+
+function MobileNav({ active, navigate, user, onLogout }) {
+  const isStaff = user?.role === 'Staff'
+  const tabs = PHONE_TABS.map(id => ({ id, label: PHONE_TAB_LABEL[id], icon: findItem(id).icon }))
+  const groups = visibleNavGroups(user).map(({ group, visible }) => ({
+    group,
+    items: visible.filter(it => !PHONE_TABS.includes(it.id))
+      .map(it => ({ id: it.id, icon: it.icon, label: it.id === 'admin' && isStaff ? 'Pengaturan' : it.label })),
+  }))
+  return <PhoneNav active={active} navigate={navigate} tabs={tabs} groups={groups}
+    userName={user?.name || user?.username} userRole={user?.role} onLogout={onLogout} />
+}
+
+// Bottom tab bar plus a Menu sheet. Shared by the CRM app and the Purchasing
+// app: `tabs` are the always-visible destinations, `groups` hold the rest.
+export function PhoneNav({ active, navigate, tabs, groups, userName, userRole, onLogout }) {
+  const [open, setOpen] = useState(false)
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const onTab = tabs.some(t => t.id === active)
+
+  React.useEffect(() => {
+    if (!open) return
+    const onKey = e => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  const go = id => { setOpen(false); setConfirmLogout(false); navigate(id) }
+
+  const tabStyle = isActive => ({
+    flex:1, minWidth:0, height:56, border:'none', background:'transparent', padding:0,
+    display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:3,
+    color: isActive ? '#F3F4F6' : MP.sidebarText, fontSize:10.5, fontWeight: isActive ? 600 : 400,
+    fontFamily:MP.sans, cursor:'pointer',
+  })
+
+  return (
+    <>
+      <nav aria-label="Navigasi utama" style={{ position:'fixed', left:0, right:0, bottom:0, zIndex:40, background:MP.sidebarBg, borderTop:'1px solid '+MP.sidebarBorder, display:'flex', paddingBottom:'env(safe-area-inset-bottom)' }}>
+        {tabs.map(t => {
+          const isActive = active === t.id && !open
+          return (
+            <button key={t.id} type="button" onClick={() => go(t.id)} aria-current={isActive ? 'page' : undefined} style={tabStyle(isActive)}>
+              <span style={{ display:'inline-flex', color: isActive ? '#10B48D' : MP.sidebarText }}>{t.icon}</span>
+              <span style={{ maxWidth:'100%', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{t.label}</span>
+            </button>
+          )
+        })}
+        <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-controls="mp-menu-sheet" style={tabStyle(open || !onTab)}>
+          <span style={{ display:'inline-flex', color: open || !onTab ? '#10B48D' : MP.sidebarText }}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+          </span>
+          <span>Menu</span>
+        </button>
+      </nav>
+
+      {open && (
+        <div onClick={() => setOpen(false)} style={{ position:'fixed', inset:0, zIndex:39, background:'rgba(14,17,22,0.45)' }}>
+          <div id="mp-menu-sheet" role="dialog" aria-label="Menu" onClick={e => e.stopPropagation()}
+            style={{ position:'absolute', left:0, right:0, bottom:'var(--mp-bottom-nav)', maxHeight:'calc(100dvh - var(--mp-bottom-nav) - 48px)', overflowY:'auto', background:'#fff', borderRadius:'14px 14px 0 0', padding:'14px 12px 12px', fontFamily:MP.sans }}>
+            <div style={{ display:'flex', alignItems:'center', gap:10, padding:'4px 6px 12px', borderBottom:'1px solid '+MP.border }}>
+              <div style={{ width:36, height:36, borderRadius:18, background:'#0B7E63', color:'#fff', display:'flex', alignItems:'center', justifyContent:'center', fontSize:12.5, fontWeight:700, flexShrink:0 }}>
+                {initials(userName || 'U')}
+              </div>
+              <div style={{ flex:1, minWidth:0, lineHeight:1.25 }}>
+                <div style={{ fontSize:14, fontWeight:600, color:MP.textPrimary, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{userName}</div>
+                {userRole && <div style={{ fontSize:12, color:MP.textMuted }}>{userRole}</div>}
+              </div>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Tutup menu"
+                style={{ width:44, height:44, border:'none', background:'transparent', color:MP.textMuted, fontSize:20, cursor:'pointer' }}>×</button>
+            </div>
+
+            {groups.map(({ group, items }) => {
+              if (!items.length) return null
+              return (
+                <div key={group} style={{ paddingTop:10 }}>
+                  <div style={{ fontSize:11.5, color:MP.textMuted, fontWeight:600, padding:'2px 6px 4px' }}>{group}</div>
+                  {items.map(it => {
+                    const isActive = it.id === active
+                    return (
+                      <button key={it.id} type="button" onClick={() => go(it.id)} aria-current={isActive ? 'page' : undefined}
+                        style={{ width:'100%', minHeight:44, display:'flex', alignItems:'center', gap:12, padding:'0 8px', border:'none', borderRadius:8, background: isActive ? '#E7F6F1' : 'transparent', color: isActive ? '#0B7E63' : MP.textPrimary, fontSize:14, fontWeight: isActive ? 600 : 400, fontFamily:MP.sans, textAlign:'left', cursor:'pointer' }}>
+                        <span style={{ display:'inline-flex', color: isActive ? '#0B7E63' : MP.textMuted }}>{it.icon}</span>
+                        {it.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              )
+            })}
+
+            <div style={{ marginTop:12, paddingTop:12, borderTop:'1px solid '+MP.border }}>
+              {confirmLogout ? (
+                <div style={{ display:'flex', alignItems:'center', gap:8 }}>
+                  <span style={{ flex:1, fontSize:13, color:MP.textPrimary }}>Yakin ingin keluar?</span>
+                  <button type="button" onClick={() => setConfirmLogout(false)}
+                    style={{ height:44, padding:'0 16px', borderRadius:8, border:'1px solid '+MP.border, background:'#fff', color:MP.textPrimary, fontSize:13, cursor:'pointer' }}>Batal</button>
+                  <button type="button" onClick={() => { setConfirmLogout(false); setOpen(false); onLogout && onLogout() }}
+                    style={{ height:44, padding:'0 16px', borderRadius:8, border:'none', background:'#DC2626', color:'#fff', fontSize:13, fontWeight:500, cursor:'pointer' }}>Ya, Keluar</button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirmLogout(true)}
+                  style={{ width:'100%', height:44, borderRadius:8, border:'1px solid '+MP.border, background:'#fff', color:'#B91C1C', fontSize:13.5, fontWeight:500, cursor:'pointer' }}>Keluar</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+function DesktopSidebar({ active, navigate, user, onLogout, forceCollapsed = false }) {
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const [appVersion, setAppVersion] = useState('')
+  const [storedCollapsed, setCollapsed] = useState(readCrmCollapsed)
+  // Tablet widths cannot spare 220px next to the content, so the sidebar stays
+  // on icons there without overwriting the desktop preference.
+  const collapsed = forceCollapsed || storedCollapsed
+
+  React.useEffect(() => {
+    window.electronAPI?.app?.getVersion().then(setAppVersion)
+  }, [])
+
+  React.useEffect(() => {
+    writeCrmCollapsed(storedCollapsed)
+  }, [storedCollapsed])
+
+  const isAdmin = user?.role === 'Admin'
+  const isStaff = user?.role === 'Staff'
+  const width = collapsed ? 64 : 220
+
+  const visibleGroups = visibleNavGroups(user)
 
   return (
     <aside style={{ width, flex:`0 0 ${width}px`, background:MP.sidebarBg, color:MP.sidebarText, display:'flex', flexDirection:'column', borderRight:'1px solid '+MP.sidebarBorder, fontFamily:MP.sans, transition:'width 150ms ease', overflow:'hidden' }}>
@@ -118,12 +256,12 @@ export function Sidebar({ active, navigate, user, onLogout }) {
             </div>
           </div>
         )}
-        <button type="button" onClick={() => setCollapsed(c => !c)}
+        {!forceCollapsed && <button type="button" onClick={() => setCollapsed(c => !c)}
           title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
           aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
           style={{ width:26, height:26, flexShrink:0, borderRadius:6, border:'1px solid '+MP.sidebarBorder, background:MP.sidebarBgHover, color:MP.sidebarText, display:'inline-flex', alignItems:'center', justifyContent:'center', cursor:'pointer', padding:0 }}>
           <span style={{ display:'inline-flex', transform: collapsed ? 'none' : 'rotate(180deg)' }}>{Icon.chevron(12)}</span>
-        </button>
+        </button>}
       </div>
 
       {/* Nav */}
@@ -220,8 +358,27 @@ export function Sidebar({ active, navigate, user, onLogout }) {
 }
 
 export function Topbar({ title, subtitle, right, breadcrumbs }) {
+  const vp = useViewport()
+  if (vp === 'phone') {
+    // On a phone the page's filters and actions get their own scrollable row
+    // under the title instead of squeezing the title to nothing.
+    return (
+      <div style={{ flex:'0 0 auto', borderBottom:'1px solid '+MP.border, background:'#fff', paddingTop:'env(safe-area-inset-top)' }}>
+        <div style={{ minHeight:52, display:'flex', alignItems:'center', gap:10, padding:'6px 12px' }}>
+          <BrandLogo size={24} />
+          <div style={{ flex:1, minWidth:0, lineHeight:1.2 }}>
+            <div style={{ fontSize:15, fontWeight:600, color:MP.textPrimary, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{title}</div>
+            {subtitle && <div style={{ fontSize:11.5, color:MP.textMuted, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{subtitle}</div>}
+          </div>
+        </div>
+        {right && (
+          <div style={{ display:'flex', alignItems:'center', gap:8, padding:'0 12px 8px', overflowX:'auto', maxWidth:'100%' }}>{right}</div>
+        )}
+      </div>
+    )
+  }
   return (
-    <div style={{ height:56, flex:'0 0 56px', borderBottom:'1px solid '+MP.border, background:'#fff', display:'flex', alignItems:'center', padding:'0 24px', gap:16 }}>
+    <div style={{ height:56, flex:'0 0 56px', borderBottom:'1px solid '+MP.border, background:'#fff', display:'flex', alignItems:'center', padding: vp === 'tablet' ? '0 20px' : '0 24px', gap:16 }}>
       <div style={{ display:'flex', flexDirection:'column', lineHeight:1.2, flex:1, minWidth:0 }}>
         {breadcrumbs && (
           <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:11.5, color:MP.textMuted, marginBottom:3 }}>

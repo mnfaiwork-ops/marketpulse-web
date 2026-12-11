@@ -259,8 +259,26 @@ function createApp() {
   // Serve built React frontend in production.
   const distDir = path.join(__dirname, '..', 'dist-react')
   if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir))
-    app.get('*', (_req, res) => res.sendFile(path.join(distDir, 'index.html')))
+    app.use(express.static(distDir, {
+      setHeaders(res, filePath) {
+        const name = path.basename(filePath)
+        // The worker and the HTML shell must revalidate on every load, or a
+        // phone keeps running last week's build. Hashed /assets/ files can
+        // cache as usual.
+        if (name === 'sw.js') {
+          res.setHeader('Cache-Control', 'no-cache')
+          res.setHeader('Service-Worker-Allowed', '/')
+        } else if (name === 'index.html') {
+          res.setHeader('Cache-Control', 'no-cache')
+        } else if (name.endsWith('.webmanifest')) {
+          res.setHeader('Content-Type', 'application/manifest+json')
+        }
+      },
+    }))
+    app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache')
+      res.sendFile(path.join(distDir, 'index.html'))
+    })
   }
 
   return app

@@ -431,13 +431,13 @@ export default function Voucher({ user, navigate, onLogout }) {
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="voucher" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title="Voucher Performance" subtitle="Tracking voucher marketplace harian per brand" />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px', display:'flex', flexDirection:'column', gap:16 }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', flexDirection:'column', gap:16 }}>
           {/* Controls */}
           <div style={{ display:'flex', alignItems:'center', gap:10, flexWrap:'wrap' }}>
             <input type="date" value={date} onChange={e => setDate(e.target.value)}
@@ -486,7 +486,7 @@ export default function Voucher({ user, navigate, onLogout }) {
               </div>
             </div>
             <div style={{ display:'flex', gap:16, alignItems:'stretch', flexWrap:'wrap' }}>
-              <div style={{ flex:1, minWidth:320 }}>
+              <div style={{ flex:1, minWidth:'min(100%, 320px)' }}>
                 <MonthCompareChart data={chartData} height={230} valueFormatter={axisFormat}
                   currentLabel={compareLabels.current} previousLabel={compareLabels.previous} dayLabel={dayLabel} />
               </div>

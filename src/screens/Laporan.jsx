@@ -95,7 +95,7 @@ export default function Laporan({ user, navigate, onLogout }) {
   }
 
   return (
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="laporan" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
@@ -104,7 +104,7 @@ export default function Laporan({ user, navigate, onLogout }) {
           subtitle="Generate PDF laporan onboarding mingguan"
         />
 
-        <div style={{ flex:1, overflow:'auto', padding:'24px', display:'flex', gap:24, alignItems:'flex-start' }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)', display:'flex', gap:24, alignItems:'flex-start' }}>
           {/* Form card */}
           <Card padding={24} style={{ flex:'0 0 440px', display:'flex', flexDirection:'column', gap:18 }}>
             <div>
@@ -130,7 +130,7 @@ export default function Laporan({ user, navigate, onLogout }) {
             </div>
 
             {/* Brand + Marketplace */}
-            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:12 }}>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap:12 }}>
               <Field label="Brand">
                 <select value={form.brand} onChange={e => set('brand', e.target.value)}
                   style={{ ...inputStyle, cursor:'pointer' }}>

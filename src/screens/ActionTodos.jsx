@@ -135,7 +135,7 @@ function TodoFormModal({ open, initial, assignees, segments, onClose, onSave, sa
             />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap: 10 }}>
             <div>
               <label style={labelStyle}>Prioritas</label>
               <select value={form.priority} onChange={(e) => setForm(f => ({ ...f, priority: e.target.value }))} style={fieldStyle}>
@@ -162,7 +162,7 @@ function TodoFormModal({ open, initial, assignees, segments, onClose, onSave, sa
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
             <div>
               <label style={labelStyle}>Assign ke (CRM / CS)</label>
               <select value={form.assigned_to} onChange={(e) => setForm(f => ({ ...f, assigned_to: e.target.value }))} style={fieldStyle}>
@@ -353,7 +353,7 @@ export default function ActionTodos({ user, navigate, onLogout, activeSegment, o
   const activeCount = (stats.open || 0) + (stats.in_progress || 0)
 
   return (
-    <div style={{ width: '100vw', height: '100vh', display: 'flex', background: MP.mainBg, fontFamily: MP.sans, color: MP.textPrimary, position: 'relative' }}>
+    <div style={{ width:'100%', height:'100dvh', display: 'flex', background: MP.mainBg, fontFamily: MP.sans, color: MP.textPrimary, position: 'relative' }}>
       <Sidebar active="followup" navigate={navigate} user={user} onLogout={onLogout} />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
         <Topbar
@@ -417,9 +417,9 @@ export default function ActionTodos({ user, navigate, onLogout, activeSegment, o
             onChangeSegment={onChangeSegment}
           />
         ) : (
-        <main style={{ flex: 1, overflow: 'auto', padding: '18px 24px 32px' }}>
+        <main style={{ flex: 1, overflow: 'auto', padding: 'var(--mp-page-pad)' }}>
           {/* Summary Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 12, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12, marginBottom: 16 }}>
             {[
               { label: 'Aktif (Open & Dikerjakan)', value: (stats.open || 0) + (stats.in_progress || 0), accent: MP.accent },
               { label: 'Prioritas Tinggi', value: stats.high_open || 0, accent: '#DC2626' },

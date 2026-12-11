@@ -88,13 +88,13 @@ export default function TargetKPI({ user, navigate, onLogout }) {
     // Every other screen owns the full window and renders the sidebar itself.
     // This one used to render a bare padded div, so opening Target KPI replaced
     // the navigation with nothing and left no way back out.
-    <div style={{ width:'100vw', height:'100vh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display:'flex', background:MP.mainBg, fontFamily:MP.sans, color:MP.textPrimary }}>
       <Sidebar active="target-kpi" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex:1, display:'flex', flexDirection:'column', minWidth:0, overflow:'hidden' }}>
         <Topbar title="Target KPI" subtitle="Target per CS, per metrik, per periode" />
 
-        <div style={{ flex:1, overflow:'auto', padding:'20px 24px' }}>
+        <div style={{ flex:1, overflow:'auto', padding:'var(--mp-page-pad)' }}>
           <p style={{ fontSize:12.5, color:MP.textMuted, margin:'0 0 18px', maxWidth:620 }}>
             Target tidak pernah ditimpa. Periode baru = baris baru, jadi chart periode lama tetap memakai target yang berlaku saat itu.
             Pakai <code>*</code> di kolom CS untuk target seluruh tim.
@@ -114,7 +114,7 @@ export default function TargetKPI({ user, navigate, onLogout }) {
           ))}
 
           <Card padding={16} style={{ marginBottom:20 }}>
-            <div style={{ display:'grid', gridTemplateColumns:'repeat(6, 1fr)', gap:10, alignItems:'end' }}>
+            <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(min(100%, 140px), 1fr))', gap:10, alignItems:'end' }}>
               <label style={{ fontSize:11.5, color:MP.textMuted }}>CS (username / *){field('username')}</label>
               <label style={{ fontSize:11.5, color:MP.textMuted }}>Metrik
                 <select

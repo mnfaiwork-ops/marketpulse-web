@@ -80,7 +80,7 @@ export default function Cltv({ user, navigate, onLogout, onApplyToFollowUp }) {
   const baseMature = useMemo(() => (trend ?? []).filter(r => r.cltv_12m != null).slice(-6, -3), [trend])
 
   return (
-    <div style={{ width: '100vw', height: '100vh', display: 'flex', background: MP.mainBg, fontFamily: MP.sans, color: MP.textPrimary }}>
+    <div style={{ width:'100%', height:'100dvh', display: 'flex', background: MP.mainBg, fontFamily: MP.sans, color: MP.textPrimary }}>
       <Sidebar active="cltv" navigate={navigate} user={user} onLogout={onLogout} />
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
@@ -97,7 +97,7 @@ export default function Cltv({ user, navigate, onLogout, onApplyToFollowUp }) {
             </div>
           } />
 
-        <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ flex: 1, overflow: 'auto', padding: 'var(--mp-page-pad)', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {error && <Card padding={18}><div style={{ fontSize: 13, color: '#B91C1C' }}>Gagal memuat CLTV: {error}</div></Card>}
 
           {!error && trend === null && (
@@ -169,7 +169,7 @@ function Ringkasan({ trend, summary, recent, base }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: 12 }}>
         <StatCard label="CLTV 12 bulan" value={latest ? cltvRupiah(latest.cltv) : 'Belum matang'}
           hint={latest ? `Cohort ${cltvMonthLabel(latest.month)}${delta != null ? ` · ${delta >= 0 ? '+' : '−'}${cltvRupiah(Math.abs(delta))} vs rata-rata 3 bulan sebelumnya` : ''}` : 'Belum ada cohort yang genap 12 bulan'} />
         <StatCard label="Beli lagi dalam 3 bulan" value={cltvPct(summary.latestRepeat3m?.rate)} hint={summary.latestRepeat3m ? `Cohort ${cltvMonthLabel(summary.latestRepeat3m.month)}` : undefined} />
@@ -182,7 +182,7 @@ function Ringkasan({ trend, summary, recent, base }) {
         <CltvTrendChart rows={trend.slice(-24)} />
       </Card>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 12 }}>
         <Card padding={16}>
           <h3 style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>Kenapa CLTV 12 bulan berubah</h3>
           {decomp && pooledRecent && pooledBase ? (
@@ -211,7 +211,7 @@ function Ringkasan({ trend, summary, recent, base }) {
         </Card>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 12 }}>
         <Card padding={16}>
           <h3 style={{ fontSize: 13, fontWeight: 700, margin: '0 0 8px' }}>Status customer hari ini</h3>
           {['baru', 'aktif', 'telat', 'berhenti'].map(s => {
@@ -255,7 +255,7 @@ function PolaBeli({ recent }) {
   }, [JSON.stringify(recent.map(r => r.month))])
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 12 }}>
       <Card padding={16}>
         <h3 style={{ fontSize: 13, fontWeight: 700, margin: '0 0 4px' }}>Masih beli di bulan ke-n</h3>
         <p style={{ fontSize: 11, color: MP.textMuted, margin: '0 0 10px' }}>
@@ -479,7 +479,7 @@ function Berpotensi({ showToast, user, onOpenTodo }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 10 }}>
         {UPSIDE_KINDS.map(k => (
           <button key={k} onClick={() => setKind(k)} style={{
             background: MP.surface, borderRadius: 10, padding: 14, textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',

@@ -33,3 +33,33 @@ button { font-family: inherit; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+
+/* Page padding per viewport. Phone keeps room at the bottom for the fixed
+   bottom nav (56px bar + safe area) so the last card is never hidden under it. */
+:root {
+  --mp-page-pad: 20px 24px;
+  --mp-bottom-nav: 0px;
+  /* Modals centre over the content area, not the whole window, so they shift
+     right by the sidebar width. */
+  --mp-modal-offset: 220px;
+  --mp-modal-gutter: 0px;
+}
+@media (max-width: 1023px) {
+  :root { --mp-page-pad: 16px 20px; --mp-modal-offset: 64px; --mp-modal-gutter: 16px; }
+}
+@media (max-width: 639px) {
+  :root {
+    --mp-bottom-nav: calc(60px + env(safe-area-inset-bottom));
+    --mp-page-pad: 14px 12px calc(var(--mp-bottom-nav) + 16px);
+    --mp-modal-offset: 12px;
+    --mp-modal-gutter: 12px;
+  }
+  body { -webkit-text-size-adjust: 100%; }
+  /* iOS Safari zooms the page into any field under 16px and does not zoom back out. */
+  input, select, textarea { font-size: 16px !important; }
+  /* Wide tables keep their columns and scroll sideways inside their card,
+     never the whole page. */
+  table { min-width: max-content; }
+}
+
+:focus-visible { outline: 2px solid #0B7E63; outline-offset: 2px; }

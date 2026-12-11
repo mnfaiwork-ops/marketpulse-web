@@ -12,10 +12,10 @@ export default function CreateTodoDialog({ defaultTitle, kindLabel, customerCoun
   return (
     <div onClick={onCancel} style={{
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 12,
     }}>
       <div onClick={e => e.stopPropagation()} style={{
-        background: MP.surface, borderRadius: 12, width: 404, padding: 24,
+        background: MP.surface, borderRadius: 12, width: '100%', maxWidth: 404, padding: 24,
         boxShadow: '0 20px 48px rgba(15,23,42,0.3)', fontFamily: MP.sans,
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
